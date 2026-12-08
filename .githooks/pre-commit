@@ -1,0 +1,3 @@
+#!/bin/sh
+# Blocks commits that contain private material (see scripts/check_private.mjs).
+exec node scripts/check_private.mjs

@@ -1,0 +1,27 @@
+{
+  "name": "us-shorts-studio",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "US-Shorts-Studio: a Remotion pipeline for 2D watercolour-style vertical Shorts (puppet rig, keyframed camera, captions, Shorts safe-zone overlay).",
+  "scripts": {
+    "studio": "remotion studio",
+    "typecheck": "tsc --noEmit",
+    "art": "remotion still DemoBackground public/demo/bg.png --scale=2 && remotion still BlobArt public/demo/blob.png && remotion still BeanArt public/demo/bean.png && remotion still StarArt public/demo/star.png",
+    "render:demo": "npm run art && remotion render Demo out/demo.mp4 --codec=h264 --crf=18",
+    "studio:private": "remotion studio src/private/index.ts",
+    "private": "node scripts/private/render.mjs",
+    "prepare": "git config core.hooksPath .githooks || exit 0",
+    "check:private": "node scripts/check_private.mjs"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.549",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "remotion": "4.0.549"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.2",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,55 @@
+# ---- private: the channel's cast, stories and outputs (backed up in OneDrive, never published)
+src/private/
+scripts/private/
+assets/
+output/
+public/*
+!public/demo/
+public/demo/*
+!public/demo/.gitkeep
+voice-tests/
+tests/
+.claude/
+skills-lock.json
+
+# ---- environments and dependencies
+node_modules/
+.venv*/
+venv/
+__pycache__/
+*.pyc
+
+# ---- build output and caches
+out/
+build/
+.remotion/
+*.log
+
+# ---- model weights and caches
+*.onnx
+*.pth
+*.pt
+*.safetensors
+*.ckpt
+*.bin
+.u2net/
+.cache/
+models/
+
+# ---- renders and media
+*.mp4
+*.mov
+*.webm
+*.wav
+*.glb
+*.obj
+*.ply
+
+# ---- secrets
+.env
+.env.*
+*.pem
+*.key
+client_secret*.json
+credentials*.json
+token*.json

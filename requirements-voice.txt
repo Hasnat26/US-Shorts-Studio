@@ -1,0 +1,7 @@
+# Optional: only needed to voice a scene with scripts/make_episode_audio.py.
+#   python -m venv .venv-voice
+#   .venv-voice/Scripts/python -m pip install -r requirements-voice.txt --extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.6
+kokoro==0.9.4
+misaki==0.9.4
+soundfile

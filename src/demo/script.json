@@ -1,0 +1,7 @@
+{
+  "lines": [
+    ["hook", "blob", "Look! A star!", "Look! A *star*!", 0.5],
+    ["count", "bean", "Let's count them. One, two, three!", "Let's count: *1, 2, 3*!", 0.4],
+    ["end", "blob", "Three little stars!", "Three little *stars*!", 0.0]
+  ]
+}

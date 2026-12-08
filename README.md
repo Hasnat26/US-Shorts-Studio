@@ -1,0 +1,85 @@
+# US-Shorts-Studio
+
+A small [Remotion](https://www.remotion.dev) pipeline for making 2D, watercolour-style vertical Shorts (1080 × 1920) entirely in code: painted cut-out puppets with a face rig, a keyframed camera, big captions, and a YouTube Shorts safe-zone overlay. Local tools only, with no paid APIs.
+
+![Demo: two placeholder characters, three falling stars, a moving camera and captions](docs/demo.gif)
+
+*The demo uses plain placeholder shapes ("Blob" and "Bean"). Swap in your own painted cut-outs and rigs.*
+
+## What it does
+
+| Piece | File | What it gives you |
+|---|---|---|
+| Puppet rig | `src/components/Puppet.tsx` | A painted PNG cut-out placed by its feet. It has painted eyelids for blinking, a mouth or beak opening driven by the voice-loudness envelope, squash and stretch, tilt, flip, and optional wing layers that flap around a pivot. |
+| Camera | `src/lib/camera.ts` | Keyframes `[frame, zoom, focusX, focusY]` with easing, over a painting that can be taller than the frame. The focus is clamped so the view never shows past the painting's edges. It also has `pulse`, `bump` and `shake` helpers for acting in code. |
+| Watercolour kit | `src/components/watercolor.tsx` | SVG filters for wobbly, pooled, rimmed edges, plus `Wash`, `Blob`, `Flower`, `Cloud` and `Paper`. Backgrounds and props are rendered once to PNG as Stills, because the filters are too heavy to run every frame. |
+| Captions | `src/components/Caption.tsx` | Big rounded captions centred in the safe area. Words wrapped in `*stars*` are highlighted. |
+| Safe-zone overlay | `src/components/SafeZone.tsx` | `SAFE = {right: 918, bottom: 1440}`. Render with `--props='{"safeZone":true}'` to tint the areas that the Shorts UI covers. |
+| Effects | `src/components/Sparkles.tsx` | Painted sparkle bursts and pop-in number badges. |
+| Timeline helpers | `src/lib/episode.ts`, `src/lib/motion.ts` | Line lookup, mouth envelopes and caption lists from `timeline.json`, plus eased tweens, natural blinks, idle bob and hops. |
+| Voice | `scripts/make_episode_audio.py`, `scripts/voices_example.py` | Voices a scene's `script.json` with Kokoro-82M on the CPU and trims silences. Writes `narration.wav` and a `timeline.json` with per-frame mouth envelopes. It also makes a procedural thunder sound, `"sfx:thunder"`. |
+| Frame check | `scripts/check_frames.py`, `scripts/contact_sheet.py` | Pulls frames from the final MP4 with the unsafe zones drawn in, and tiles them into one sheet. |
+| Cut-outs | `scripts/cutout.py` | Cuts a character out of a painted image with rembg (BiRefNet), keeping the soft edges, and writes a check sheet. |
+
+## How to run
+
+Requires Node 18+ and ffmpeg (ffmpeg is only needed for the GIF and frame checks).
+
+```bash
+npm install
+npm run render:demo        # paints the Stills to public/demo/, then renders out/demo.mp4
+npm run studio             # open Remotion Studio to scrub the demo
+```
+
+To check the safe zone:
+
+```bash
+npx remotion render Demo out/demo-safe.mp4 --props='{"safeZone":true}'
+python scripts/check_frames.py out/demo.mp4 out/check 0.3 2.5 5.0   # needs Pillow
+```
+
+The demo ships with a pre-made, silent `src/demo/timeline.json`, so it renders without any voice setup. To voice it (optional, Python 3.12):
+
+```bash
+python -m venv .venv-voice
+.venv-voice/Scripts/python -m pip install -r requirements-voice.txt --extra-index-url https://download.pytorch.org/whl/cpu
+.venv-voice/Scripts/python scripts/make_episode_audio.py src/demo
+```
+
+On macOS or Linux, use `.venv-voice/bin/python` instead. The voice script rewrites `timeline.json` with real timings and sets `audio`, and the demo then plays `public/demo/narration.wav`.
+
+### Making the demo GIF
+
+```bash
+ffmpeg -i out/demo.mp4 -vf "fps=12,scale=270:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse" docs/demo.gif
+```
+
+## Your own characters and episodes
+
+Keep your own cast and stories in `src/private/` and `scripts/private/`. Both are git-ignored, so they are never published.
+
+- `src/private/index.ts` registers a Root that includes the public demo plus your episodes. Run it with `npm run studio:private`.
+- `scripts/private/voices.py` holds your voice table. When it exists, `make_episode_audio.py` uses it instead of `voices_example.py`.
+- Painted cut-outs go in `public/characters/<id>/` and source art in `assets/`. Both are ignored, too.
+
+### Pre-commit guard
+
+`.githooks/pre-commit` runs `scripts/check_private.mjs` before every commit. `npm install` switches it on by setting `core.hooksPath`; you can also run it yourself with `npm run check:private`. The guard refuses a commit that stages any of the following:
+
+- anything under `src/private/`, `scripts/private/`, `assets/characters/` or `output/`
+- `CHARACTER_*`, `STORY_BACKLOG*` or `EPISODE_LOG*` files
+- `*.mp4` files
+- text containing a private character or channel name
+
+The names are stored only as short SHA-256 hashes, so the guard itself does not reveal them. Edit the two hash sets in the script to protect your own names. It still checks files that were force-added with `git add -f`.
+
+## Licences and credits
+
+This repository's code is under the **MIT licence** (see `LICENSE`). It depends on, but does not include, the following:
+
+- **[Remotion](https://www.remotion.dev)**: the video framework. **Remotion is not MIT and not open source; it is source-available under the [Remotion License](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md).** It is free for individuals, for for-profit organisations with up to 3 employees, for non-profits, and for evaluation. Larger companies need a paid company licence, and each person or company that runs this project needs the right licence for themselves. The MIT licence here covers only this repository's own code and grants no rights in Remotion. Checked against Remotion's LICENSE.md and licence FAQ on 2026-12-08; see their [licence page](https://www.remotion.dev/docs/license) for the current terms.
+- **[Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)** by hexgrad: text-to-speech model and `kokoro` package, **Apache-2.0**. Used only by the optional voice script.
+- **[rembg](https://github.com/danielgatis/rembg)** by Daniel Gatis: background removal, **MIT**. Its default model here is [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) (MIT). Used only by `scripts/cutout.py`.
+- React (MIT), TypeScript (Apache-2.0), PyTorch (BSD-style), NumPy (BSD), Pillow (MIT-CMU), soundfile (BSD) and ffmpeg (LGPL/GPL; run as an external tool).
+
+The placeholder characters, star and meadow are drawn in code in `src/demo/Art.tsx` and are covered by this repository's MIT licence.

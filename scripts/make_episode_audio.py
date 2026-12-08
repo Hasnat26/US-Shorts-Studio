@@ -1,0 +1,104 @@
+"""Voice a scene with Kokoro-82M (local, CPU) and write its timeline.
+
+Reads  <scene_dir>/script.json   {"lines": [[id, speaker, text, caption, pause_s], ...]}
+         speaker = a key of voices.VOICES, or "sfx:thunder" (procedural, no caption).
+         caption may be "" (no caption shown for that line).
+Writes public/<name>/narration.wav and <scene_dir>/timeline.json  (<name> = the folder name of scene_dir)
+Voices: scripts/private/voices.py if it exists (your own cast), otherwise scripts/voices_example.py.
+
+Run: .venv-voice\\Scripts\\python scripts\\make_episode_audio.py src/demo
+"""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+
+ROOT = Path(__file__).resolve().parent.parent
+if (ROOT / "scripts" / "private" / "voices.py").exists():
+    sys.path.insert(0, str(ROOT / "scripts" / "private"))
+    from voices import RATE, synth  # noqa: E402
+else:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from voices_example import RATE, synth  # noqa: E402
+
+FPS = 30
+START_S = 0.12   # hook: first word inside the first 2 s
+TAIL_S = 1.3
+
+
+def envelope(audio: np.ndarray) -> list:
+    """Mouth-opening value per video frame, 0..1."""
+    hop = RATE // FPS
+    n = int(np.ceil(len(audio) / hop))
+    rms = np.array([np.sqrt(np.mean(audio[i * hop:(i + 1) * hop] ** 2) + 1e-12) for i in range(n)])
+    v = np.clip((rms - 0.015) / (np.percentile(rms, 95) - 0.015 + 1e-9), 0, 1)
+    v = np.convolve(v, [0.25, 0.5, 0.25], mode="same")
+    return [round(float(x), 2) for x in v]
+
+
+def thunder(seconds: float = 2.2, seed: int = 3) -> np.ndarray:
+    """Soft, low, original rumble: brown noise, low-passed, swelling then fading. Quiet on purpose."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * RATE)
+    x = np.cumsum(rng.standard_normal(n)).astype(np.float64)
+    x -= np.convolve(x, np.ones(4000) / 4000, mode="same")          # remove drift
+    for k in (60, 30):                                                # low-pass (moving averages)
+        x = np.convolve(x, np.ones(k) / k, mode="same")
+    t = np.linspace(0, 1, n)
+    env = np.minimum(1, t / 0.12) * np.exp(-3.2 * t) * (1 + 0.35 * np.sin(t * 2 * np.pi * 3.1))
+    x = x * env
+    return (x / (np.abs(x).max() + 1e-9) * 0.45).astype(np.float32)
+
+
+def render(text: str, who: str) -> np.ndarray:
+    if who == "sfx:thunder":
+        return thunder()
+    return trim(synth(who, text))
+
+
+def trim(a: np.ndarray, margin_s: float = 0.06) -> np.ndarray:
+    """Cut the silence Kokoro leaves before and after a line."""
+    loud = np.flatnonzero(np.abs(a) > 0.03)
+    if loud.size == 0:
+        return a
+    m = int(margin_s * RATE)
+    return a[max(0, loud[0] - m): loud[-1] + m]
+
+
+def main(scene: str):
+    scene_dir = (ROOT / scene).resolve()
+    ep = scene_dir.name
+    script = json.loads((scene_dir / "script.json").read_text(encoding="utf-8"))
+    clips, t, items = [], START_S, []
+    for lid, who, text, caption, pause in script["lines"]:
+        a = render(text, who)
+        start_f = round(t * FPS)
+        dur_f = int(np.ceil(len(a) / RATE * FPS))
+        items.append({"id": lid, "speaker": who, "text": text, "caption": caption,
+                      "from": start_f, "to": start_f + dur_f,
+                      "env": [] if who.startswith("sfx:") else envelope(a)})
+        clips.append((t, a))
+        print(f"{lid:8s} {who:12s} {start_f / FPS:5.2f}s +{len(a) / RATE:4.2f}s")
+        # a sound effect may overlap the next line (negative pause = overlap)
+        t += len(a) / RATE + pause
+    total_s = max(st + len(a) / RATE for st, a in clips) + TAIL_S
+    track = np.zeros(int(total_s * RATE) + 1, dtype=np.float32)
+    for st, a in clips:
+        i = int(st * RATE)
+        track[i:i + len(a)] += a
+    peak = float(np.abs(track).max())
+    if peak > 0.98:
+        track *= 0.98 / peak
+    out = ROOT / "public" / ep
+    out.mkdir(parents=True, exist_ok=True)
+    sf.write(out / "narration.wav", track, RATE)
+    tl = {"fps": FPS, "durationInFrames": int(np.ceil(total_s * FPS)), "audio": f"{ep}/narration.wav",
+          "voices": "Kokoro-82M", "lines": items}
+    (scene_dir / "timeline.json").write_text(json.dumps(tl), encoding="utf-8")
+    print(f"total {total_s:.1f}s = {tl['durationInFrames']} frames")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
