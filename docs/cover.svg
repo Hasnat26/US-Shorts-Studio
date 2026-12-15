@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360">
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#17152d"/><stop offset="1" stop-color="#393059"/></linearGradient>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#fff" opacity=".1"/></pattern>
+  </defs>
+  <rect width="1200" height="360" rx="26" fill="url(#bg)"/>
+  <rect width="1200" height="360" rx="26" fill="url(#dots)"/>
+  <circle cx="1018" cy="178" r="182" fill="#d89a8d" opacity=".16"/>
+  <text x="64" y="77" fill="#e6b6ae" font-family="Arial,sans-serif" font-size="16" font-weight="700" letter-spacing="3">REMOTION · CODE-DRIVEN ANIMATION</text>
+  <text x="64" y="151" fill="#fff" font-family="Arial,sans-serif" font-size="60" font-weight="700">US Shorts Studio</text>
+  <text x="64" y="201" fill="#d3cee4" font-family="Arial,sans-serif" font-size="25">Watercolour storytelling, animated frame by frame.</text>
+  <rect x="64" y="246" width="145" height="42" rx="21" fill="#fff" opacity=".13" stroke="#d7a29a"/>
+  <text x="136" y="273" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="15" font-weight="700">1080 × 1920</text>
+  <rect x="224" y="246" width="150" height="42" rx="21" fill="#fff" opacity=".13" stroke="#d7a29a"/>
+  <text x="299" y="273" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="15" font-weight="700">SAFE-ZONE CHECKS</text>
+  <rect x="884" y="39" width="167" height="282" rx="28" fill="#f4eee8" stroke="#d7c6ba" stroke-width="5"/>
+  <rect x="900" y="58" width="135" height="244" rx="18" fill="#a8c9bb"/>
+  <circle cx="1011" cy="86" r="47" fill="#eacb8f"/>
+  <path d="M921 247q14-86 49-86t49 86Z" fill="#db8e78"/>
+  <circle cx="965" cy="137" r="33" fill="#e9b590"/>
+  <path d="M934 136q2-36 32-35 22 0 30 33l-16-9-17-10-16 14Z" fill="#49394b"/>
+  <path d="m924 107 4-14 8 11 13-15 2 14M1003 118l14-10-2 17" fill="#f2d47c"/>
+  <rect x="914" y="261" width="108" height="25" rx="12" fill="#fff" opacity=".88"/>
+  <text x="968" y="278" text-anchor="middle" fill="#3c354f" font-family="Arial,sans-serif" font-size="12" font-weight="700">A STORY IN MOTION</text>
+  <path d="m1070 98 7-16 7 16 16 7-16 7-7 16-7-16-16-7Z" fill="#f1cf7b"/>
+  <path d="m1096 216 5-11 5 11 11 5-11 5-5 11-5-11-11-5Z" fill="#db8e78"/>
+</svg>

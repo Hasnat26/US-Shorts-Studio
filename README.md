@@ -1,6 +1,24 @@
-# US-Shorts-Studio
+<div align="center">
 
-A small [Remotion](https://www.remotion.dev) pipeline for making 2D, watercolour-style vertical Shorts (1080 × 1920) entirely in code: painted cut-out puppets with a face rig, a keyframed camera, big captions, and a YouTube Shorts safe-zone overlay. Local tools only, with no paid APIs.
+<img src="docs/cover.svg" alt="US Shorts Studio: code-driven watercolour animation for vertical videos" width="100%">
+
+# US Shorts Studio
+
+**A Remotion toolkit for watercolour-style vertical stories, animated entirely in code.**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-25324b?style=for-the-badge)](LICENSE)
+[![Remotion](https://img.shields.io/badge/Remotion-Video%20framework-6c4df6?style=for-the-badge)](https://www.remotion.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-React%20components-3178c6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+
+[Demo](#demo) · [What it does](#what-it-does) · [Run locally](#how-to-run) · [Your own characters](#your-own-characters-and-episodes) · [Licences](#licences-and-credits)
+
+</div>
+
+---
+
+2D watercolour-style vertical Shorts (1080 × 1920): painted cut-out puppets with a face rig, a keyframed camera, big captions and a YouTube Shorts safe-zone overlay. Local tools only, with no paid APIs.
+
+## Demo
 
 ![Demo: two placeholder characters, three falling stars, a moving camera and captions](docs/demo.gif)
 
