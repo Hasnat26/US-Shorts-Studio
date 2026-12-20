@@ -1,0 +1,57 @@
+# Independent studio workflow
+
+The studio runs from a terminal without ChatGPT or Claude. The optional planner uses the OpenAI-compatible chat completions interface. The local Kokoro voice generator writes audio and a lip-sync timeline; Remotion renders the vertical MP4. The included demo characters are placeholders, not the owner's channel cast.
+
+## Windows setup
+
+Install Node.js 18+, Python 3.12, Git, ffmpeg and a working local Chromium/Remotion browser. In the repository root, use PowerShell.
+
+```powershell
+npm.cmd ci
+py -3.12 -m venv .venv-voice
+.\.venv-voice\Scripts\python.exe -m pip install -r requirements-voice.txt --extra-index-url https://download.pytorch.org/whl/cpu
+Copy-Item config/studio.example.json studio.local.json
+```
+
+Edit `studio.local.json`. Set `llm.model` to the actual model ID served by your local OpenAI-compatible endpoint. The example assumes an Ollama-compatible server at `http://127.0.0.1:11434/v1`; install and start your chosen server separately. A local model requires disk space and RAM. The first Kokoro run may download model weights and requires an appropriate speech phonemizer on your platform. Review Remotion's licensing before commercial use.
+
+For a remote free provider, set its HTTPS base URL, model ID and `allow_remote: true`. Set `STUDIO_LLM_API_KEY` in the current shell if required. Never commit keys. Free quotas, retention and paid fallback depend on your provider; verify its free-only settings. Only the topic and configured character IDs are sent by the planner.
+
+## Own cast and assets
+
+Keep original PNG cut-outs and backgrounds under `public/private/` (ignored by Git). In `studio.local.json`, set `background` to a path relative to `public/`, and replace the demo `cast` entries with your character IDs, Kokoro voice IDs, rig dimensions and face coordinates. Placement is in 1080 × 1920 scene pixels. The `rig.file` path is relative to `public/`. Use the existing demo values as a coordinate example. Back up private files separately. The public GitHub repo does not contain the channel's original artwork.
+
+## Plan, review and render
+
+```powershell
+.\.venv-voice\Scripts\python.exe scripts/studio.py plan red-apple "Pip learns to identify a red apple"
+# Review and edit src/private/episodes/studio-red-apple/script.json and metadata.json
+.\.venv-voice\Scripts\python.exe scripts/studio.py render red-apple
+```
+
+The render writes `out/studio-red-apple.mp4`. With the example demo background, the CLI first runs `npm run art` if needed. Review the whole video, spelling, lesson accuracy, voice, captions and framing before upload. Each episode should have a distinct story and useful lesson. Do not copy other channels' scripts, music, designs or recordings.
+
+## Optional private YouTube upload
+
+1. Create a Google Cloud project, enable YouTube Data API v3, and create an OAuth Desktop app client. Configure the consent screen as required. Download its JSON to `.studio-secrets/client.json`. Do not commit or share it.
+2. Set `youtube.channel_id` in `studio.local.json` to the intended channel ID. The public Pip's Sunny Forest channel ID is `UC4-0fUY_sZO8IZRFsFPM50w`; confirm it in YouTube Studio.
+3. Install the optional dependencies in the same environment.
+
+```powershell
+.\.venv-voice\Scripts\python.exe -m pip install -r requirements-youtube.txt
+# Only after reviewing the MP4 and metadata:
+.\.venv-voice\Scripts\python.exe scripts/youtube_private_upload.py red-apple --confirm-upload
+```
+
+The browser opens for Google consent. The script checks the authenticated channel ID, uploads privately with the made-for-kids declaration, and saves a local receipt. Review in YouTube Studio and publish or schedule there. If an upload fails after starting, check Studio before retrying to avoid duplicates. No automatic public publishing is enabled.
+
+See [YouTube upload authorization](https://developers.google.com/youtube/data/guides/authentication), [upload guide](https://developers.google.com/youtube/v3/guides/uploading_a_video), and [kids content quality guidance](https://support.google.com/youtube/answer/10774223).
+
+## Checks and limits
+
+```powershell
+python -m unittest discover -s test_studio -v
+npm.cmd run typecheck
+```
+
+The initial renderer uses one background and fixed character positions per episode. More elaborate scene changes and original cast design require additional assets and scene work. Live provider, full voice generation and Google OAuth/upload require your machine and credentials. No paid API is required by the code.

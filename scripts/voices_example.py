@@ -30,6 +30,10 @@ def _pipeline():
 
 def synth(speaker: str, text: str) -> np.ndarray:
     voice, speed, semis = VOICES[speaker]
+    return synth_voice(voice, text, speed, semis)
+
+
+def synth_voice(voice: str, text: str, speed: float = 1.0, semis: float = 0.0) -> np.ndarray:
     p = 2 ** (semis / 12)
     chunks = [a for _, _, a in _pipeline()(text, voice=voice, speed=speed / p)]
     audio = np.concatenate([np.asarray(c, dtype=np.float32) for c in chunks])

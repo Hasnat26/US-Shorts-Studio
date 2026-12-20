@@ -53,3 +53,7 @@ models/
 client_secret*.json
 credentials*.json
 token*.json
+
+# Independent studio: local configuration, episode data and OAuth credentials
+studio.local.json
+.studio-secrets/

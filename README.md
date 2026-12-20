@@ -46,28 +46,24 @@ flowchart TD
     class A,T,O output
 ```
 
-### Planned AI-assisted workflow
+### Independent studio workflow
 
-The intended direction is to use Claude Desktop alongside a free LLM API for planning scripts and coordinating the existing local video and audio tools. A possible design is a narrowly scoped local MCP server that Claude Desktop can invoke. A separate script-planning adapter can call a configured OpenAI-compatible free LLM endpoint. No Vertex AI API is planned.
+The optional standalone CLI plans an original episode using an OpenAI-compatible LLM endpoint, voices it locally with Kokoro, and renders it with Remotion. Claude Desktop can help edit or review scripts, but the CLI runs without a Claude or ChatGPT subscription. A local MCP adapter remains a possible future integration. No Vertex AI API is required.
 
 ```mermaid
 flowchart TD
-    C["Claude Desktop"] --> M["Proposed studio MCP adapter"]
-    M --> L["Free LLM API for script planning"]
-    M --> V["Local Kokoro audio"]
-    M --> R["Local Remotion rendering"]
-    L --> S["Reviewed episode script"]
-    S --> V
-    S --> R
-    V --> R
-    R --> O["MP4 and frame checks"]
-    classDef planned fill:#92400e,stroke:#fcd34d,color:#fff
+    L["Local or explicitly configured LLM"] --> S["Review episode script"]
+    S --> V["Kokoro audio and timeline"]
+    V --> R["Remotion Story renderer"]
+    R --> Q["Review MP4 and frame checks"]
+    Q --> Y["Optional private YouTube upload"]
     classDef local fill:#166534,stroke:#86efac,color:#fff
-    class C,M,L planned
-    class V,R,S,O local
+    classDef optional fill:#92400e,stroke:#fcd34d,color:#fff
+    class S,V,R,Q local
+    class L,Y optional
 ```
 
-This integration is a proposal. The repository does not yet include an MCP adapter or free-LLM client. Claude Desktop uses its own model service; connecting tools through MCP does not make Claude's model free or replace it with the free LLM. Free endpoint quotas and data handling depend on the provider. Keep private scripts and assets out of external requests unless explicitly approved. Rendering and Kokoro remain local.
+See [Independent studio setup](docs/STUDIO-WORKFLOW.md) for Windows commands, private cast configuration, free API caveats and YouTube OAuth. The default cast is a demo; supply your own character assets before publishing.
 
 ## What it does
 

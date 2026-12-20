@@ -12,7 +12,8 @@
     "studio:private": "remotion studio src/private/index.ts",
     "private": "node scripts/private/render.mjs",
     "prepare": "git config core.hooksPath .githooks || exit 0",
-    "check:private": "node scripts/check_private.mjs"
+    "check:private": "node scripts/check_private.mjs",
+    "render:story": "remotion render Story"
   },
   "dependencies": {
     "@remotion/cli": "4.0.549",

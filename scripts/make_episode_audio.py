@@ -9,6 +9,7 @@ Voices: scripts/private/voices.py if it exists (your own cast), otherwise script
 Run: .venv-voice\\Scripts\\python scripts\\make_episode_audio.py src/demo
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -16,7 +17,10 @@ import numpy as np
 import soundfile as sf
 
 ROOT = Path(__file__).resolve().parent.parent
-if (ROOT / "scripts" / "private" / "voices.py").exists():
+if os.environ.get("STUDIO_VOICES_FILE"):
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from studio_voices import RATE, synth  # noqa: E402
+elif (ROOT / "scripts" / "private" / "voices.py").exists():
     sys.path.insert(0, str(ROOT / "scripts" / "private"))
     from voices import RATE, synth  # noqa: E402
 else:

@@ -1,0 +1,13 @@
+"""Load the owner's voice mapping without committing private cast data."""
+import json
+import os
+from pathlib import Path
+
+from voices_example import RATE, synth_voice
+
+VOICES = json.loads(Path(os.environ["STUDIO_VOICES_FILE"]).read_text(encoding="utf-8"))
+
+
+def synth(speaker: str, text: str):
+    v = VOICES[speaker]
+    return synth_voice(v["voice"], text, float(v.get("speed", 1)), float(v.get("pitch", 0)))
