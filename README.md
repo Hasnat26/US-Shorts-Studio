@@ -24,6 +24,51 @@
 
 *The demo uses plain placeholder shapes ("Blob" and "Bean"). Swap in your own painted cut-outs and rigs.*
 
+## System architecture
+
+The current studio renders vertical video locally with Remotion and generates optional narration with Kokoro. The public demo works with a pre-made timeline. Private episodes and character assets stay outside Git.
+
+```mermaid
+flowchart TD
+    S["Episode script"] --> V["Kokoro voice script"]
+    V --> A["Narration WAV"]
+    V --> T["Frame timeline and captions"]
+    T --> R["Remotion scene renderer"]
+    P["Character art and props"] --> R
+    A --> R
+    R --> O["Vertical MP4"]
+    O --> Q["Frame and safe-zone checks"]
+    classDef input fill:#0e7490,stroke:#67e8f9,color:#fff
+    classDef process fill:#166534,stroke:#86efac,color:#fff
+    classDef output fill:#6b21a8,stroke:#d8b4fe,color:#fff
+    class S,P input
+    class V,R,Q process
+    class A,T,O output
+```
+
+### Planned AI-assisted workflow
+
+The intended direction is to use Claude Desktop alongside a free LLM API for planning scripts and coordinating the existing local video and audio tools. A possible design is a narrowly scoped local MCP server that Claude Desktop can invoke. A separate script-planning adapter can call a configured OpenAI-compatible free LLM endpoint. No Vertex AI API is planned.
+
+```mermaid
+flowchart TD
+    C["Claude Desktop"] --> M["Proposed studio MCP adapter"]
+    M --> L["Free LLM API for script planning"]
+    M --> V["Local Kokoro audio"]
+    M --> R["Local Remotion rendering"]
+    L --> S["Reviewed episode script"]
+    S --> V
+    S --> R
+    V --> R
+    R --> O["MP4 and frame checks"]
+    classDef planned fill:#92400e,stroke:#fcd34d,color:#fff
+    classDef local fill:#166534,stroke:#86efac,color:#fff
+    class C,M,L planned
+    class V,R,S,O local
+```
+
+This integration is a proposal. The repository does not yet include an MCP adapter or free-LLM client. Claude Desktop uses its own model service; connecting tools through MCP does not make Claude's model free or replace it with the free LLM. Free endpoint quotas and data handling depend on the provider. Keep private scripts and assets out of external requests unless explicitly approved. Rendering and Kokoro remain local.
+
 ## What it does
 
 | Piece | File | What it gives you |
