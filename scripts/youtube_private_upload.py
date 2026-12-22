@@ -17,12 +17,16 @@ def main():
     args = parser.parse_args()
     if not args.confirm_upload:
         parser.error("Review the video and metadata first, then pass --confirm-upload.")
-    from studio import safe_slug, read_json, EPISODES, CONFIG
+    from studio import safe_slug, read_json, EPISODES, CONFIG, load_config, load_profile, metadata_errors
     try:
         slug = safe_slug(args.name)
         folder = EPISODES / slug
         video = ROOT / "out" / (slug + ".mp4")
         meta = read_json(folder / "metadata.json")
+        problems = metadata_errors(meta)
+        if problems:
+            raise ValueError("Fix metadata.json first: " + " ".join(problems))
+        profile = load_profile(load_config())
         channel_id = read_json(CONFIG)["youtube"]["channel_id"]
         if not isinstance(channel_id, str) or not channel_id.startswith("UC") or len(channel_id) != 24:
             raise ValueError("Set the intended YouTube channel ID in studio.local.json.")
@@ -55,16 +59,20 @@ def main():
         channels = api.channels().list(part="id,snippet", mine=True).execute().get("items", [])
         if len(channels) != 1 or channels[0]["id"] != channel_id:
             raise ValueError("Authorized account does not match the configured channel. No upload made.")
-        print("Uploading privately to channel:", channel_id, flush=True)
+        print("Uploading privately to channel:", channel_id, "| made for kids:", profile["made_for_kids"], flush=True)
+        snippet = {"title": meta["title"], "description": meta["description"],
+                   "categoryId": str(profile.get("category_id", "27"))}
+        if meta.get("tags"):
+            snippet["tags"] = meta["tags"]
         request = api.videos().insert(part="snippet,status", body={
-            "snippet": {"title": meta["title"], "description": meta["description"], "categoryId": "27"},
-            "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": True}
+            "snippet": snippet,
+            "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": profile["made_for_kids"]}
         }, media_body=MediaFileUpload(str(video), mimetype="video/mp4", chunksize=8*1024*1024, resumable=True))
         result = None
         while result is None:
             _, result = request.next_chunk()
         receipt.write_text(json.dumps({"video_id": result["id"], "channel_id": channel_id,
-                                       "privacy": "private"}, indent=2) + "\n", encoding="utf-8")
+                                       "privacy": "private", "made_for_kids": profile["made_for_kids"]}, indent=2) + "\n", encoding="utf-8")
         print("Private upload:", "https://www.youtube.com/watch?v=" + result["id"])
     except Exception as e:
         print("Upload stopped:", e, file=sys.stderr)

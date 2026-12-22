@@ -1,0 +1,83 @@
+{
+  "llm": {
+    "base_url": "http://127.0.0.1:31415/v1",
+    "model": "auto",
+    "allow_remote": false,
+    "timeout_seconds": 180
+  },
+  "channel_profile": "config/channels/example-kids/profile.json",
+  "background": "demo/bg.png",
+  "cast": {
+    "blob": {
+      "voice": "af_heart",
+      "speed": 1.05,
+      "pitch": 1,
+      "cx": 300,
+      "bottom": 1450,
+      "width": 250,
+      "rig": {
+        "file": "demo/blob.png",
+        "w": 400,
+        "h": 520,
+        "eyes": [
+          [
+            150,
+            270,
+            28,
+            28
+          ],
+          [
+            250,
+            270,
+            28,
+            28
+          ]
+        ],
+        "lid": "#F4A259",
+        "mouth": [
+          200,
+          335,
+          46,
+          30
+        ]
+      }
+    },
+    "bean": {
+      "voice": "am_adam",
+      "speed": 0.95,
+      "pitch": 0,
+      "cx": 650,
+      "bottom": 1450,
+      "width": 250,
+      "rig": {
+        "file": "demo/bean.png",
+        "w": 400,
+        "h": 520,
+        "eyes": [
+          [
+            160,
+            210,
+            28,
+            28
+          ],
+          [
+            240,
+            210,
+            28,
+            28
+          ]
+        ],
+        "lid": "#5FB3A6",
+        "mouth": [
+          200,
+          280,
+          40,
+          26
+        ]
+      }
+    }
+  },
+  "youtube": {
+    "channel_id": "REPLACE_WITH_YOUR_CHANNEL_ID"
+  }
+}

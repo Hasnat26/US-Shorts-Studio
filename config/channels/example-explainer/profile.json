@@ -1,0 +1,14 @@
+{
+  "id": "example-explainer",
+  "audience": "adults who want a one-minute practical explanation",
+  "language": "English",
+  "made_for_kids": false,
+  "category_id": "27",
+  "format": {"min_lines": 4, "max_lines": 10, "max_line_chars": 180, "max_caption_chars": 45, "max_pause": 1},
+  "story_rules": [
+    "Explain one practical idea that the viewer can use today.",
+    "The first line states the problem or the surprising fact in plain words.",
+    "Never invent a number, result, quote or source; leave a figure out if it is not known.",
+    "End with one concrete takeaway, not a list."
+  ]
+}
