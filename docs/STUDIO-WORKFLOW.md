@@ -61,7 +61,7 @@ Keep original PNG cut-outs and backgrounds under `public/private/` (ignored by G
 ## Plan, review and render
 
 ```powershell
-.\.venv-voice\Scripts\python.exe scripts/studio.py plan red-apple "Pip learns to identify a red apple"
+.\.venv-voice\Scripts\python.exe scripts/studio.py plan red-apple "A little fox learns to identify a red apple"
 # Review and edit src/private/episodes/studio-red-apple/script.json and metadata.json
 .\.venv-voice\Scripts\python.exe scripts/studio.py render red-apple
 ```
@@ -71,7 +71,7 @@ The render writes `out/studio-red-apple.mp4`. With the example demo background, 
 ## Optional private YouTube upload
 
 1. Create a Google Cloud project, enable YouTube Data API v3, and create an OAuth Desktop app client. Configure the consent screen as required. Download its JSON to `.studio-secrets/client.json`. Do not commit or share it.
-2. Set `youtube.channel_id` in `studio.local.json` to the intended channel ID. The public Pip's Sunny Forest channel ID is `UC4-0fUY_sZO8IZRFsFPM50w`; confirm it in YouTube Studio.
+2. Set `youtube.channel_id` in `studio.local.json` to the intended channel ID. Confirm it in YouTube Studio.
 3. Install the optional dependencies in the same environment.
 
 ```powershell
