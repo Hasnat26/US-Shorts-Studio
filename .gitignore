@@ -9,7 +9,8 @@ public/demo/*
 !public/demo/.gitkeep
 voice-tests/
 tests/
-.claude/
+.claude/*
+!.claude/skills/
 skills-lock.json
 
 # ---- environments and dependencies
