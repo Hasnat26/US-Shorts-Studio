@@ -17,6 +17,43 @@ Edit `studio.local.json`. Set `llm.model` to the actual model ID served by your 
 
 For a remote free provider, set its HTTPS base URL, model ID and `allow_remote: true`. Set `STUDIO_LLM_API_KEY` in the current shell if required. Never commit keys. Free quotas, retention and paid fallback depend on your provider; verify its free-only settings. Only the topic and configured character IDs are sent by the planner.
 
+## Using FreeLLMAPI (free models)
+
+To plan with a local FreeLLMAPI router, start from `config/studio.freellmapi.example.json` instead:
+
+```powershell
+Copy-Item config/studio.freellmapi.example.json studio.local.json
+.\.venv-voice\Scripts\python.exe scripts/studio.py ping
+```
+
+`ping` sends one tiny request and prints which model answered. The planner checks every reply and
+sends the exact problems back to the model up to two times (`--retries`). See
+[Architecture](ARCHITECTURE.md) for the full pipeline.
+
+## Channel profiles
+
+A channel profile sets the audience, the story rules, stricter length limits and whether uploads are
+declared made for kids. Copy `config/channels/example-kids/` or `config/channels/example-explainer/`
+to `src/private/channels/<your-id>/`, edit both files, and set `channel_profile` in
+`studio.local.json` to its `profile.json`. Then make its `voice.md` the one the YouTube skills read:
+
+```powershell
+.\.venv-voice\Scripts\python.exe scripts/studio.py channel --activate
+```
+
+Without `channel_profile`, the studio behaves as before: made for kids, ages 3 to 6, 3 to 8 lines.
+
+## Checking drafts written by an agent or by hand
+
+```powershell
+.\.venv-voice\Scripts\python.exe scripts/studio.py import red-apple src/private/drafts/red-apple.json
+.\.venv-voice\Scripts\python.exe scripts/studio.py validate red-apple
+.\.venv-voice\Scripts\python.exe scripts/studio.py meta red-apple src/private/drafts/red-apple-meta.json
+```
+
+Each prints `OK ...`, or `INVALID` and one line per problem. The `studio-episode` and `studio-package`
+skills run these for you.
+
 ## Own cast and assets
 
 Keep original PNG cut-outs and backgrounds under `public/private/` (ignored by Git). In `studio.local.json`, set `background` to a path relative to `public/`, and replace the demo `cast` entries with your character IDs, Kokoro voice IDs, rig dimensions and face coordinates. Placement is in 1080 × 1920 scene pixels. The `rig.file` path is relative to `public/`. Use the existing demo values as a coordinate example. Back up private files separately. The public GitHub repo does not contain the channel's original artwork.
@@ -24,7 +61,7 @@ Keep original PNG cut-outs and backgrounds under `public/private/` (ignored by G
 ## Plan, review and render
 
 ```powershell
-.\.venv-voice\Scripts\python.exe scripts/studio.py plan red-apple "Pip learns to identify a red apple"
+.\.venv-voice\Scripts\python.exe scripts/studio.py plan red-apple "A little fox learns to identify a red apple"
 # Review and edit src/private/episodes/studio-red-apple/script.json and metadata.json
 .\.venv-voice\Scripts\python.exe scripts/studio.py render red-apple
 ```
@@ -34,7 +71,7 @@ The render writes `out/studio-red-apple.mp4`. With the example demo background, 
 ## Optional private YouTube upload
 
 1. Create a Google Cloud project, enable YouTube Data API v3, and create an OAuth Desktop app client. Configure the consent screen as required. Download its JSON to `.studio-secrets/client.json`. Do not commit or share it.
-2. Set `youtube.channel_id` in `studio.local.json` to the intended channel ID. The public Pip's Sunny Forest channel ID is `UC4-0fUY_sZO8IZRFsFPM50w`; confirm it in YouTube Studio.
+2. Set `youtube.channel_id` in `studio.local.json` to the intended channel ID. Confirm it in YouTube Studio.
 3. Install the optional dependencies in the same environment.
 
 ```powershell

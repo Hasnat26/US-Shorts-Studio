@@ -46,33 +46,145 @@ def load_config():
     return cfg
 
 
-def validate_episode(data, cast):
+# Hard limits the renderer and voice script accept. A channel profile can only be stricter.
+HARD = {"min_lines": 1, "max_lines": 16, "max_line_chars": 180, "max_caption_chars": 45, "max_pause": 3}
+
+# Used when studio.local.json names no channel_profile. Matches the original kids-only behaviour.
+DEFAULT_PROFILE = {
+    "id": "default",
+    "audience": "children aged 3 to 6",
+    "language": "English",
+    "made_for_kids": True,
+    "category_id": "27",
+    "format": {"min_lines": 3, "max_lines": 8, "max_line_chars": 180, "max_caption_chars": 45, "max_pause": 2},
+    "story_rules": [
+        "Create an original, gentle, educational story.",
+        "Teach one accurate concept, with a clear beginning and end.",
+        "Do not copy existing stories, brands or songs.",
+    ],
+}
+
+
+def load_profile(cfg):
+    """The channel profile named by studio.local.json, or the built-in default."""
+    rel = cfg.get("channel_profile")
+    if not rel:
+        prof = json.loads(json.dumps(DEFAULT_PROFILE))
+        prof["dir"] = None
+        return prof
+    path = (ROOT / rel).resolve()
+    if not path.is_relative_to(ROOT.resolve()) or not path.is_file():
+        raise ValueError("channel_profile must be a profile.json file inside the repository.")
+    prof = read_json(path)
+    if not isinstance(prof, dict) or not isinstance(prof.get("id"), str):
+        raise ValueError("Channel profile needs an id.")
+    if not isinstance(prof.get("made_for_kids"), bool):
+        raise ValueError("Channel profile must set made_for_kids to true or false.")
+    if not re.fullmatch(r"[0-9]{1,3}", str(prof.get("category_id", ""))):
+        raise ValueError("Channel profile needs a YouTube category_id such as \"27\".")
+    fmt = {**DEFAULT_PROFILE["format"], **prof.get("format", {})}
+    for key, value in fmt.items():
+        if key not in HARD or type(value) not in (int, float):
+            raise ValueError("Unknown or invalid format setting: " + key)
+        if key != "min_lines" and value > HARD[key]:
+            raise ValueError(f"format.{key} may be at most {HARD[key]}.")
+    if not 1 <= fmt["min_lines"] <= fmt["max_lines"]:
+        raise ValueError("format.min_lines must be between 1 and max_lines.")
+    rules = prof.get("story_rules", [])
+    if not isinstance(rules, list) or not all(isinstance(r, str) for r in rules):
+        raise ValueError("story_rules must be a list of sentences.")
+    prof["format"] = fmt
+    prof.setdefault("audience", "a general audience")
+    prof.setdefault("language", "English")
+    prof["dir"] = path.parent
+    return prof
+
+
+def episode_errors(data, cast, fmt=None):
+    """Every problem in a draft, worded so a model can fix it. Empty list means valid."""
+    fmt = fmt or HARD
     if not isinstance(data, dict):
-        raise ValueError("Expected an episode object.")
+        return ["The top level must be a JSON object with title, description and lines."]
+    errors = []
     title, desc, lines = data.get("title"), data.get("description"), data.get("lines")
     if not isinstance(title, str) or not 1 <= len(title.strip()) <= 100:
-        raise ValueError("Title must be 1–100 characters.")
+        errors.append("title must be a string of 1 to 100 characters.")
     if not isinstance(desc, str) or len(desc) > 5000:
-        raise ValueError("Description must be a string up to 5000 characters.")
-    if not isinstance(lines, list) or not 1 <= len(lines) <= 16:
-        raise ValueError("Expected 1–16 lines.")
+        errors.append("description must be a string of at most 5000 characters.")
+    lo, hi = max(fmt["min_lines"], HARD["min_lines"]), min(fmt["max_lines"], HARD["max_lines"])
+    if not isinstance(lines, list) or not lo <= len(lines) <= hi:
+        errors.append(f"lines must be a list of {lo} to {hi} items.")
+        return errors
     seen = set()
-    for line in lines:
+    for n, line in enumerate(lines, 1):
+        where = f"line {n}"
         if not isinstance(line, list) or len(line) != 5:
-            raise ValueError("Each line must be [id, speaker, text, caption, pause_seconds].")
+            errors.append(f"{where} must be [id, speaker, spoken text, caption, pause_seconds].")
+            continue
         ident, speaker, text, caption, pause = line
         if not isinstance(ident, str) or not SLUG.fullmatch(ident) or ident in seen:
-            raise ValueError("Line IDs must be unique slugs.")
+            errors.append(f"{where}: id must be a unique lowercase slug such as \"hook\" or \"end\".")
         seen.add(ident)
         if speaker not in cast:
-            raise ValueError("Unknown speaker.")
-        if not isinstance(text, str) or not 1 <= len(text.strip()) <= 180:
-            raise ValueError("Spoken lines must be 1–180 characters.")
-        if not isinstance(caption, str) or not 1 <= len(caption.strip()) <= 45:
-            raise ValueError("Captions must be 1–45 characters.")
-        if type(pause) not in (int, float) or not 0 <= pause <= 3:
-            raise ValueError("Pause must be 0–3 seconds.")
+            errors.append(f"{where}: speaker {json.dumps(speaker)} is not allowed; use one of: " + ", ".join(cast) + ".")
+        if not isinstance(text, str) or not 1 <= len(text.strip()) <= fmt["max_line_chars"]:
+            size = len(text) if isinstance(text, str) else 0
+            errors.append(f"{where}: spoken text is {size} characters; it must be 1 to {fmt['max_line_chars']}.")
+        if not isinstance(caption, str) or not 1 <= len(caption.strip()) <= fmt["max_caption_chars"]:
+            size = len(caption) if isinstance(caption, str) else 0
+            errors.append(f"{where}: caption is {size} characters; it must be 1 to {fmt['max_caption_chars']}.")
+        if type(pause) not in (int, float) or not 0 <= pause <= fmt["max_pause"]:
+            errors.append(f"{where}: pause must be a number from 0 to {fmt['max_pause']}.")
+    return errors
+
+
+def validate_episode(data, cast, fmt=None):
+    errors = episode_errors(data, cast, fmt)
+    if errors:
+        raise ValueError(" ".join(errors))
     return data
+
+
+def metadata_errors(meta):
+    """Checks the optional packaging fields written after /yt-package and /yt-seo."""
+    if not isinstance(meta, dict):
+        return ["Metadata must be a JSON object."]
+    errors = []
+    allowed = {"title", "description", "tags", "thumbnail"}
+    extra = sorted(set(meta) - allowed)
+    if extra:
+        errors.append("Unknown metadata keys: " + ", ".join(extra) + ". Allowed: " + ", ".join(sorted(allowed)) + ".")
+    if "title" in meta and (not isinstance(meta["title"], str) or not 1 <= len(meta["title"].strip()) <= 100):
+        errors.append("title must be 1 to 100 characters.")
+    if "description" in meta and (not isinstance(meta["description"], str) or len(meta["description"]) > 5000):
+        errors.append("description must be at most 5000 characters.")
+    if "description" in meta and isinstance(meta["description"], str) and re.search(r"[<>]", meta["description"]):
+        errors.append("description must not contain < or > characters (YouTube rejects them).")
+    tags = meta.get("tags", [])
+    if not isinstance(tags, list) or not all(isinstance(t, str) and 1 <= len(t.strip()) <= 30 for t in tags):
+        errors.append("tags must be a list of strings of 1 to 30 characters.")
+    elif len(tags) > 15 or sum(len(t) + (2 if " " in t else 0) for t in tags) + max(len(tags) - 1, 0) > 500:
+        errors.append("Use at most 15 tags and 500 characters of tags in total.")
+    thumb = meta.get("thumbnail")
+    if thumb is not None:
+        if not isinstance(thumb, dict) or set(thumb) - {"text", "idea"}:
+            errors.append("thumbnail must be an object with text and idea.")
+        else:
+            text, idea = thumb.get("text", ""), thumb.get("idea", "")
+            if not isinstance(text, str) or len(text.split()) > 3:
+                errors.append("thumbnail.text must be at most 3 words.")
+            if not isinstance(idea, str) or len(idea) > 300:
+                errors.append("thumbnail.idea must be at most 300 characters.")
+    return errors
+
+
+def extract_json(content):
+    """Pull one JSON object out of a model reply: drops reasoning blocks and code fences."""
+    text = re.sub(r"<think>.*?</think>", "", content, flags=re.S | re.I).strip()
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        raise ValueError("The reply has no JSON object.")
+    return json.loads(text[start:end + 1])
 
 
 def endpoint(llm):
@@ -91,35 +203,62 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ValueError("LLM endpoint redirects are refused.")
 
 
-def plan(cfg, topic):
-    llm = cfg["llm"]
+def chat(llm, messages, max_tokens=1400):
     url = endpoint(llm)
     model = llm.get("model", "")
     if not model or model == "REPLACE_WITH_LOCAL_MODEL":
         raise ValueError("Set your model name in studio.local.json.")
-    prompt = (
-        "Create an original gentle educational English story for ages 3–6. "
-        "Teach one accurate concept, with a clear beginning and end. "
-        "Do not copy existing stories, brands or songs. Return only JSON with keys "
-        "title, description, lines. lines is an array of [id, speaker, spoken text, caption, pause_seconds]. "
-        "Use 3–8 short lines, unique lowercase slug IDs, captions under 45 characters, "
-        "pauses 0–2 seconds. Allowed speaker IDs: " + ", ".join(cfg["cast"]) + "."
-    )
-    body = json.dumps({"model": model, "messages": [
-        {"role": "system", "content": prompt}, {"role": "user", "content": topic}
-    ], "temperature": 0.7, "max_tokens": 1400}).encode()
+    body = json.dumps({"model": model, "messages": messages,
+                       "temperature": 0.7, "max_tokens": max_tokens}).encode()
     headers = {"Content-Type": "application/json"}
     if os.environ.get("STUDIO_LLM_API_KEY"):
         headers["Authorization"] = "Bearer " + os.environ["STUDIO_LLM_API_KEY"]
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-    with urllib.request.build_opener(NoRedirect).open(req, timeout=90) as response:
+    timeout = float(llm.get("timeout_seconds", 120))
+    with urllib.request.build_opener(NoRedirect).open(req, timeout=timeout) as response:
         raw = response.read(1_000_001)
     if len(raw) > 1_000_000:
         raise ValueError("LLM response too large.")
-    content = json.loads(raw)["choices"][0]["message"]["content"].strip()
-    if content.startswith("```") and content.endswith("```"):
-        content = "\n".join(content.splitlines()[1:-1])
-    return validate_episode(json.loads(content), cfg["cast"])
+    reply = json.loads(raw)
+    return reply["choices"][0]["message"]["content"] or "", reply.get("model", model)
+
+
+def plan_prompt(cfg, profile):
+    fmt = profile["format"]
+    return (
+        f"Write an original script for one vertical YouTube Short for {profile['audience']}, "
+        f"in {profile['language']}. " + " ".join(profile.get("story_rules", [])) + " "
+        "Return ONLY one JSON object, no other text, with keys title, description, lines. "
+        "lines is a list; each item is [id, speaker, spoken text, caption, pause_seconds]. "
+        f"Use {fmt['min_lines']} to {fmt['max_lines']} lines. "
+        f"Spoken text at most {fmt['max_line_chars']} characters, caption at most "
+        f"{fmt['max_caption_chars']} characters, pause 0 to {fmt['max_pause']} seconds. "
+        "ids are unique lowercase words such as hook, middle, end. "
+        "Allowed speakers: " + ", ".join(cfg["cast"]) + ". "
+        'Example item: ["hook", "' + next(iter(cfg["cast"])) + '", "Look up!", "Look *up*!", 0.5]'
+    )
+
+
+def plan(cfg, topic, profile=None, retries=2):
+    """Ask the model, check the answer, and send the exact problems back until it passes."""
+    profile = profile or load_profile(cfg)
+    messages = [{"role": "system", "content": plan_prompt(cfg, profile)},
+                {"role": "user", "content": topic}]
+    problems = []
+    for attempt in range(retries + 1):
+        content, _ = chat(cfg["llm"], messages)
+        try:
+            data = extract_json(content)
+            problems = episode_errors(data, cfg["cast"], profile["format"])
+        except ValueError as e:  # json.JSONDecodeError is a ValueError
+            problems = ["Your reply was not one valid JSON object: " + str(e)]
+        if not problems:
+            return data
+        print(f"Attempt {attempt + 1}: {len(problems)} problem(s); asking the model to fix them.", file=sys.stderr)
+        messages += [{"role": "assistant", "content": content},
+                     {"role": "user", "content": "Fix these problems and return the whole corrected JSON object only:\n- "
+                      + "\n- ".join(problems)}]
+    raise ValueError("The model's script still fails validation: " + " ".join(problems))
 
 
 def save_episode(name, data):
@@ -169,22 +308,120 @@ def render(cfg, name):
     print("Rendered:", out)
 
 
+def report(errors, ok_message):
+    """Plain output that an agent or a person can act on."""
+    if errors:
+        print("INVALID")
+        for e in errors:
+            print("- " + e)
+        return 2
+    print("OK " + ok_message)
+    return 0
+
+
+def import_draft(cfg, profile, name, draft_path):
+    data = read_json(Path(draft_path))
+    errors = episode_errors(data, cfg["cast"], profile["format"])
+    if errors:
+        return report(errors, "")
+    if (EPISODES / safe_slug(name)).exists():
+        raise ValueError("Episode already exists; choose a new name.")
+    folder = save_episode(name, data)
+    return report([], "saved " + str(folder.relative_to(ROOT)))
+
+
+def validate_saved(cfg, profile, name):
+    folder = EPISODES / safe_slug(name)
+    data = {**read_json(folder / "metadata.json"), **read_json(folder / "script.json")}
+    meta = read_json(folder / "metadata.json")
+    errors = episode_errors(data, cfg["cast"], profile["format"]) + metadata_errors(meta)
+    return report(errors, str(folder.relative_to(ROOT)))
+
+
+def merge_metadata(name, meta_path):
+    folder = EPISODES / safe_slug(name)
+    target = folder / "metadata.json"
+    current = read_json(target)
+    update = read_json(Path(meta_path))
+    errors = metadata_errors(update)
+    if errors:
+        return report(errors, "")
+    merged = {**current, **update}
+    errors = metadata_errors(merged)
+    if errors:
+        return report(errors, "")
+    write_json(target, merged)
+    return report([], "updated " + str(target.relative_to(ROOT)))
+
+
+def ping(cfg):
+    content, model = chat(cfg["llm"], [{"role": "user", "content": "Reply with the single word OK."}], max_tokens=20)
+    print("Model answered:", model)
+    print("Reply:", re.sub(r"<think>.*?</think>", "", content, flags=re.S).strip()[:200])
+    return 0
+
+
+def channel(profile, activate):
+    print("Channel profile:", profile["id"], "| made for kids:", profile["made_for_kids"],
+          "| category:", profile.get("category_id", "27"))
+    if not activate:
+        return 0
+    if not profile["dir"] or not (profile["dir"] / "voice.md").is_file():
+        raise ValueError("Put a voice.md next to the channel's profile.json first.")
+    target_dir = Path.home() / ".claude" / "youtube"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / "voice.md"
+    source = (profile["dir"] / "voice.md").read_text(encoding="utf-8")
+    if target.exists() and target.read_text(encoding="utf-8") != source:
+        shutil.copyfile(target, target_dir / "voice.md.bak")
+        print("Previous voice.md kept as", target_dir / "voice.md.bak")
+    target.write_text(source, encoding="utf-8")
+    (target_dir / "ACTIVE_CHANNEL").write_text(profile["id"] + "\n", encoding="utf-8")
+    print("Active for the YouTube skills:", target)
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    p = sub.add_parser("plan")
+    p = sub.add_parser("plan", help="Ask the configured LLM for a validated script")
     p.add_argument("name")
     p.add_argument("topic")
+    p.add_argument("--retries", type=int, default=2)
+    p = sub.add_parser("import", help="Validate a draft JSON written elsewhere and save it as an episode")
+    p.add_argument("name")
+    p.add_argument("draft")
+    p = sub.add_parser("validate", help="Check a saved episode's script and metadata")
+    p.add_argument("name")
+    p = sub.add_parser("meta", help="Validate title, description, tags and thumbnail plan and merge them")
+    p.add_argument("name")
+    p.add_argument("metadata")
     p = sub.add_parser("render")
     p.add_argument("name")
+    sub.add_parser("ping", help="Send one tiny request to the configured LLM endpoint")
+    p = sub.add_parser("channel", help="Show the channel profile; --activate copies its voice.md for the skills")
+    p.add_argument("--activate", action="store_true")
     args = parser.parse_args()
     try:
         cfg = load_config()
+        profile = load_profile(cfg)
         if args.command == "plan":
+            if not 0 <= args.retries <= 5:
+                raise ValueError("--retries must be 0 to 5.")
             if (EPISODES / safe_slug(args.name)).exists():
                 raise ValueError("Episode already exists.")
-            folder = save_episode(args.name, plan(cfg, args.topic))
+            folder = save_episode(args.name, plan(cfg, args.topic, profile, args.retries))
             print("Review script and metadata before rendering:", folder)
+        elif args.command == "import":
+            return import_draft(cfg, profile, args.name, args.draft)
+        elif args.command == "validate":
+            return validate_saved(cfg, profile, args.name)
+        elif args.command == "meta":
+            return merge_metadata(args.name, args.metadata)
+        elif args.command == "ping":
+            return ping(cfg)
+        elif args.command == "channel":
+            return channel(profile, args.activate)
         else:
             render(cfg, args.name)
     except (ValueError, KeyError, TypeError, OSError, urllib.error.URLError, subprocess.CalledProcessError) as e:

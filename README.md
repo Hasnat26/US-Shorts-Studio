@@ -63,7 +63,7 @@ flowchart TD
     class L,Y optional
 ```
 
-See [Independent studio setup](docs/STUDIO-WORKFLOW.md) for Windows commands, private cast configuration, free API caveats and YouTube OAuth. The default cast is a demo; supply your own character assets before publishing.
+See [Architecture](docs/ARCHITECTURE.md) for how the vendored YouTube skills, the two bridge skills, channel profiles and the studio core fit together, and [Independent studio setup](docs/STUDIO-WORKFLOW.md) for Windows commands, private cast configuration, free API caveats and YouTube OAuth. The default cast is a demo; supply your own character assets before publishing.
 
 ## What it does
 
