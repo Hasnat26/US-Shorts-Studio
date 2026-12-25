@@ -69,7 +69,9 @@ def cast_poses(cast):
     for name, c in cast.items():
         rig = c.get("rig") if isinstance(c, dict) else None
         if isinstance(rig, dict) and "pose_rig" in rig:
-            out[name] = list(face_rig.load_rig(pose_rig_path(rig["pose_rig"]))["poses"])
+            loaded = face_rig.load_rig(pose_rig_path(rig["pose_rig"]))
+            frames = face_rig.flap_frames(loaded)
+            out[name] = [p for p in loaded["poses"] if p not in frames]  # flap frames are not poses to pick
     return out
 
 

@@ -94,6 +94,24 @@ use `null` as the sixth item when such a line keeps the default pose.
 `--config` reads another settings file (any `studio.*.local.json` is git-ignored), so the demo cast in
 `studio.local.json` stays as it is.
 
+## Flapping wings (or any loop)
+
+A pose can loop through two or more frames for as long as the character holds it, speaking or not.
+Paint the frames as extra figures (for a bird: wings up and wings down, same body, head and size,
+mouth closed), cut them like poses, and name them in `--flap`:
+
+```powershell
+& $py scripts\sheet_cut.py $art\flap-sheet.jpeg $art\cut --names flap-up,flap-down --check
+& $py scripts\face_rig.py build $art\cut --poses flying,waving --flap flying=flap-up,flap-down
+```
+
+`rig.json` then has `"flap": ["flap-up", "flap-down"]` on `flying`; the frames are stored as poses
+too, but a script cannot pick them. The renderer shows the frames in turn, 10 a second (set
+`"flap_fps"` on the pose to change it). Each frame is lined up on its own face anchor, so the head
+stays put even if wings make the PNG taller above or below; mouth and blink patches follow the frame.
+`calibration.png` shows every frame on its own row; if a head looks off in one, fix that frame's
+`face` and mark it `"manual": true`. Only the pose that has `flap` loops; other poses stay still.
+
 ## How the face moves
 
 - **Mouth:** while a line plays, the loudness of each frame decides open or closed, and the letters of

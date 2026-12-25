@@ -167,6 +167,67 @@ class FaceRigBuildTests(unittest.TestCase):
             self.assertEqual(face_rig.load_rig(cut / "rig.json")["poses"]["stand"]["face"], [1, 2, 0.5])
 
 
+@unittest.skipUnless(HAVE_IMAGE, "needs numpy, Pillow and scipy")
+class FlapBuildTests(unittest.TestCase):
+    def test_flap_frames_found_and_looped_on_pose(self):
+        with tempfile.TemporaryDirectory() as t:
+            cut = Path(t)
+            for s in face_rig.SHAPES:
+                draw_head(s).save(cut / f"head-{s}.png")
+            draw_head(eyes_open=False).save(cut / "head-blink.png")
+            # wings up adds height above the head, wings down below it: the head sits at different PNG spots
+            for name, (hx, hy), wing in (("flying", (60, 60), None), ("flap-up", (60, 160), (20, 0, 400, 120)),
+                                         ("flap-down", (60, 60), (20, 400, 400, 560))):
+                pose = Image.new("RGBA", (420, 600), (0, 0, 0, 0))
+                d = ImageDraw.Draw(pose)
+                if wing:
+                    d.ellipse(wing, fill=(230, 200, 90, 255), outline=INK + (255,), width=5)
+                pose.alpha_composite(draw_head(), (hx, hy))
+                pose.save(cut / f"{name}.png")
+            face_rig.build(cut, ["flying"], flap={"flying": ["flap-up", "flap-down"]})
+            rig = face_rig.load_rig(cut / "rig.json")
+            self.assertEqual(rig["poses"]["flying"]["flap"], ["flap-up", "flap-down"])
+            self.assertEqual(face_rig.flap_frames(rig), {"flap-up", "flap-down"})
+            self.assertAlmostEqual(rig["poses"]["flap-up"]["face"][1] - rig["poses"]["flap-down"]["face"][1], 100, delta=6)
+            self.assertTrue((cut / "calibration.png").is_file())
+            # a rebuild without --flap keeps the loop
+            face_rig.build(cut, ["flying", "flap-up", "flap-down"])
+            self.assertEqual(face_rig.load_rig(cut / "rig.json")["poses"]["flying"]["flap"], ["flap-up", "flap-down"])
+
+
+class FlapRigTests(unittest.TestCase):
+    def example(self):
+        return json.loads((ROOT / "config/rigs/example-pose-rig.json").read_text(encoding="utf-8"))
+
+    def test_flap_checked(self):
+        rig = self.example()
+        rig["poses"]["jumping"]["flap"] = ["standing", "waving"]
+        self.assertEqual(face_rig.rig_errors(rig), [])
+        for bad, word in ((["standing"], "2 to 8"), (["standing", "ghost"], "ghost is not one of"),
+                          (["standing", "jumping"], "must not flap itself")):
+            rig["poses"]["jumping"]["flap"] = bad
+            if word == "must not flap itself":
+                rig["poses"]["standing"]["flap"] = ["waving", "jumping"]
+            self.assertIn(word, " ".join(face_rig.rig_errors(rig)))
+        rig = self.example()
+        rig["poses"]["jumping"].update(flap=["standing", "waving"], flap_fps=60)
+        self.assertIn("flap_fps", " ".join(face_rig.rig_errors(rig)))
+
+    def test_flap_frames_are_not_poses_to_pick(self):
+        rig = self.example()
+        rig["poses"]["jumping"]["flap"] = ["waving", "standing"]
+        with mock.patch.object(face_rig, "load_rig", return_value=rig), \
+                mock.patch.object(studio, "pose_rig_path", return_value=Path("rig.json")):
+            poses = studio.cast_poses({"hero": {"rig": {"pose_rig": "x"}}})
+        self.assertNotIn("waving", poses["hero"])
+        self.assertIn("jumping", poses["hero"])
+
+    def test_cli_flap_pose_must_be_in_poses(self):
+        with mock.patch("sys.stderr") as err:
+            self.assertEqual(face_rig.main(["build", "x", "--poses", "waving", "--flap", "flying=a,b"]), 1)
+        self.assertIn("not in --poses", "".join(c.args[0] for c in err.write.call_args_list))
+
+
 class RigValidationTests(unittest.TestCase):
     def example(self):
         return json.loads((ROOT / "config/rigs/example-pose-rig.json").read_text(encoding="utf-8"))

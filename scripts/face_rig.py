@@ -16,6 +16,9 @@ that pose's PNG, and how big that head is there compared with head-rest.png. "ro
 patches (degrees), "mouth_offset" / "eyes_offset" nudge one patch in pose pixels, and
 "manual": true keeps build from overwriting that pose's numbers. "lift" raises the pose off
 the ground (fraction of its height), for a jump. "shake": true shakes the camera on that pose.
+"flap": ["flap-up", "flap-down"] makes a pose loop through other poses' PNGs (wing frames) for as
+long as the character holds it, "flap_fps" times a second (default 10). Each frame is lined up on
+its own face anchor, so a head that sits a little differently in one frame does not jump.
 
 Patch placement (the renderer uses the same formula):
   centre = face_xy + R(rot) * (patch_centre - ref) * scale + offset;  size = patch_size * scale
@@ -101,6 +104,18 @@ def rig_errors(rig, base=None):
         for key in ("manual", "shake"):
             if key in p and not isinstance(p[key], bool):
                 errors.append(f"{where}: {key} must be true or false.")
+        if "flap" in p:
+            fl = p["flap"]
+            if not (isinstance(fl, list) and 2 <= len(fl) <= 8 and all(isinstance(x, str) for x in fl)):
+                errors.append(f"{where}: flap must be a list of 2 to 8 pose names.")
+            else:
+                for x in fl:
+                    if x not in poses:
+                        errors.append(f"{where}: flap frame {x} is not one of the poses.")
+                    elif isinstance(poses[x], dict) and "flap" in poses[x]:
+                        errors.append(f"{where}: flap frame {x} must not flap itself.")
+        if not num(p.get("flap_fps", 10)) or not 1 <= p.get("flap_fps", 10) <= 30:
+            errors.append(f"{where}: flap_fps must be 1 to 30.")
     if rig.get("default_pose") not in poses:
         errors.append("default_pose must be one of the poses: " + ", ".join(poses) + ".")
     return errors
@@ -381,8 +396,16 @@ def eye_offset(pose_gray, ref_gray, parts, pose):
     return [round(float(cx - x), 1), round(float(cy - y), 1)]
 
 
-def build(cut, pose_names, default=None, lift=None, shake=()):
+def flap_frames(rig):
+    """Names of poses used only as flap frames; a script cannot pick them as a pose."""
+    return {x for p in rig["poses"].values() for x in p.get("flap", [])}
+
+
+def build(cut, pose_names, default=None, lift=None, shake=(), flap=None):
+    """flap = {"flying": ["flap-up", "flap-down"]}: the frames are found like poses and looped on that pose."""
     cut = Path(cut)
+    flap = flap or {}
+    pose_names = list(pose_names) + [x for frames in flap.values() for x in frames if x not in pose_names]
     parts, images, ref_gray = face_parts(cut)
     for name, img in images.items():
         img.save(cut / name)
@@ -399,19 +422,23 @@ def build(cut, pose_names, default=None, lift=None, shake=()):
         prev = old.get("poses", {}).get(name, {})
         if prev.get("manual"):
             poses[name] = {**prev, "file": f"{name}.png", "w": img.width, "h": img.height}
+            if name in flap:
+                poses[name]["flap"] = list(flap[name])
             report.append(f"{name}: kept your manual anchor")
             continue
         f = find_face(_gray(img), tpl)
         p = {"file": f"{name}.png", "w": img.width, "h": img.height,
              "face": [round(f["x"], 1), round(f["y"], 1), round(f["scale"], 3)], "rot": round(f["rot"], 1)}
         p["eyes_offset"] = eye_offset(_gray(img), ref_gray, parts, p)
-        for key in ("mouth_offset", "eyes_offset", "lift", "shake"):
+        for key in ("mouth_offset", "eyes_offset", "lift", "shake", "flap", "flap_fps"):
             if key in prev:
                 p[key] = prev[key]
         if lift and name in lift:
             p["lift"] = lift[name]
         if name in shake:
             p["shake"] = True
+        if name in flap:
+            p["flap"] = list(flap[name])
         poses[name] = p
         report.append(f"{name}: face at ({p['face'][0]:.0f}, {p['face'][1]:.0f}) scale {p['face'][2]:.2f} "
                       f"tilt {p['rot']:.0f} match {f['score']:.2f}" + ("  <- check this one" if f["score"] < 0.3 else ""))
@@ -462,7 +489,10 @@ def calibration(cut, rig):
             k = tile_h / t.height
             tiles.append(t.convert("RGB").resize((max(1, round(t.width * k)), tile_h), Image.LANCZOS))
         row = Image.new("RGB", (sum(t.width + 12 for t in tiles) + 160, tile_h + 12), (255, 255, 255))
-        ImageDraw.Draw(row).text((8, 8), name, fill=(0, 0, 0))
+        label = name + ("\nflaps: " + ", ".join(p["flap"]) if p.get("flap") else "")
+        if name in flap_frames(rig):
+            label += "\n(flap frame)"
+        ImageDraw.Draw(row).text((8, 8), label, fill=(0, 0, 0))
         x = 160
         for t in tiles:
             row.paste(t, (x, 6))
@@ -485,6 +515,8 @@ def main(argv=None):
     b.add_argument("--default")
     b.add_argument("--lift", default="", help="raise poses off the ground, e.g. jumping=0.06 (fraction of height)")
     b.add_argument("--shake", default="", help="comma-separated poses that shake the camera, e.g. surprised")
+    b.add_argument("--flap", action="append", default=[],
+                   help="loop wing frames on a pose, e.g. flying=flap-up,flap-down (repeat for more poses)")
     pv = sub.add_parser("preview")
     pv.add_argument("cut_dir")
     a = ap.parse_args(argv)
@@ -496,7 +528,13 @@ def main(argv=None):
                 pose, _, value = item.partition("=")
                 lift[pose.strip()] = float(value)
             shake = [x.strip() for x in a.shake.split(",") if x.strip()]
-            for line in build(a.cut_dir, names, a.default, lift, shake):
+            flap = {}
+            for item in a.flap:
+                pose, _, frames = item.partition("=")
+                flap[pose.strip()] = [x.strip() for x in frames.split(",") if x.strip()]
+                if pose.strip() not in names:
+                    raise ValueError(f"--flap {pose.strip()}: that pose is not in --poses.")
+            for line in build(a.cut_dir, names, a.default, lift, shake, flap):
                 print(line)
         else:
             rig = load_rig(Path(a.cut_dir) / "rig.json")

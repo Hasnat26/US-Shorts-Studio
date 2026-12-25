@@ -8,7 +8,7 @@ import {SafeZoneOverlay} from '../components/SafeZone';
 import {cameraAt, pulse, shake, type CameraKey} from '../lib/camera';
 import {blinkAt, bob} from '../lib/motion';
 import {episode, type Timeline} from '../lib/episode';
-import {poseAt, type MouthShape, type PoseRig} from '../lib/poseRig';
+import {flapFrame, poseAt, type MouthShape, type PoseRig} from '../lib/poseRig';
 
 type CastEntry = {rig: Rig | PoseRig; cx: number; bottom: number; width: number};
 
@@ -68,7 +68,8 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
     if (since >= 0 && c.rig.poses[pose]?.shake) jolt += shake(frame, since, 14, 9);
     const line = timeline.lines.find(l => l.speaker === id && frame >= l.from && frame < l.to);
     const mouth = line ? ((line.vis?.[frame - line.from] ?? 'rest') as MouthShape) : null;
-    return <PosePuppet key={id} rig={c.rig} pose={pose} cx={c.cx} bottom={y} width={c.width}
+    return <PosePuppet key={id} rig={c.rig} pose={pose} frame={flapFrame(c.rig, pose, frame, timeline.fps || 30)}
+      cx={c.cx} bottom={y} width={c.width}
       mouth={mouth} blink={blinkAt(frame, 95, i * 19) > 0.5}
       squash={since >= 0 ? pulse(frame, since, -0.06, 8) : 1} />;
   });

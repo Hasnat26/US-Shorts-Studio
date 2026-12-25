@@ -1,6 +1,6 @@
 import React from 'react';
 import {Img, staticFile} from 'remotion';
-import {patchPlace, posePlace, type MouthShape, type PatchBox, type PoseRig} from '../lib/poseRig';
+import {framePlace, patchPlace, type MouthShape, type PatchBox, type PoseRig} from '../lib/poseRig';
 
 /**
  * A painted character that swaps whole-body pose PNGs, with mouth shapes and closed eyes laid over the face.
@@ -20,8 +20,10 @@ export const PosePuppet: React.FC<{
 	readonly blink?: boolean;
 	readonly squash?: number;
 	readonly flip?: boolean;
-}> = ({rig, pose, cx, bottom, width, mouth = null, blink = false, squash = 1, flip = false}) => {
-	const pl = posePlace(rig, pose, cx, bottom, width);
+	/** a flap frame of the pose to show instead of its own PNG (see flapFrame) */
+	readonly frame?: string;
+}> = ({rig, pose, cx, bottom, width, mouth = null, blink = false, squash = 1, flip = false, frame}) => {
+	const pl = framePlace(rig, pose, frame ?? pose, cx, bottom, width);
 	const patch = (src: string, box: PatchBox, kind: 'mouth' | 'eyes') => {
 		const q = patchPlace(pl.pose, box, rig.ref, kind);
 		return (

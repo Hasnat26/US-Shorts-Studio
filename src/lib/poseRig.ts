@@ -17,6 +17,9 @@ export type PoseEntry = {
 	readonly mouth_offset?: readonly [number, number];
 	readonly eyes_offset?: readonly [number, number];
 	readonly shake?: boolean;
+	/** other poses whose PNGs loop while this pose is held (wing frames), and how fast (default 10 a second) */
+	readonly flap?: readonly string[];
+	readonly flap_fps?: number;
 };
 
 export type PoseRig = {
@@ -57,6 +60,28 @@ export const posePlace = (rig: PoseRig, pose: string, cx: number, bottom: number
 	const faceX = cx + (base.face[0] - base.w / 2) * kBase;
 	const h = p.h * k;
 	return {pose: p, k, left: faceX - p.face[0] * k, top: bottom - h - (p.lift ?? 0) * h, w: p.w * k, h};
+};
+
+/** The PNG to show for a pose at frame f: its flap frames in turn, or the pose itself. */
+export const flapFrame = (rig: PoseRig, pose: string, f: number, fps = 30) => {
+	const fl = rig.poses[pose]?.flap;
+	if (!fl || !fl.length) return pose;
+	const per = rig.poses[pose].flap_fps ?? 10;
+	return fl[Math.floor((Math.max(0, f) * per) / fps) % fl.length];
+};
+
+/**
+ * Scene placement of a flap frame: the pose is placed as usual, then the frame is scaled and moved so
+ * its own face anchor lands on the pose's face. Wings may reach above or below; the head stays put.
+ */
+export const framePlace = (rig: PoseRig, pose: string, frame: string, cx: number, bottom: number, width: number) => {
+	const pl = posePlace(rig, pose, cx, bottom, width);
+	const fr = rig.poses[frame];
+	if (!fr || frame === pose) return pl;
+	const faceX = pl.left + pl.pose.face[0] * pl.k;
+	const faceY = pl.top + pl.pose.face[1] * pl.k;
+	const k = (pl.k * pl.pose.face[2]) / fr.face[2];
+	return {pose: fr, k, left: faceX - fr.face[0] * k, top: faceY - fr.face[1] * k, w: fr.w * k, h: fr.h * k};
 };
 
 export type PoseLine = {readonly speaker: string; readonly from: number; readonly to: number; readonly pose?: string};
