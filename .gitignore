@@ -63,3 +63,6 @@ studio.local.json
 
 # extra local settings files (studio.py --config)
 studio.*.local.json
+
+# OAuth client + cached token for scripts/youtube_upload.py
+.secrets/
