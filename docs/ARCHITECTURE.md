@@ -110,7 +110,7 @@ Free models routed by `auto` vary from call to call and often ignore long instru
 - The bridge skills are short numbered steps that end in a command whose output decides what happens
   next. The model is never asked to judge its own work.
 - `llm.timeout_seconds` defaults to 120; the FreeLLMAPI example uses 180 because free providers can be slow.
-- `llm.max_tokens` (default 4096) caps each `plan` reply. Reasoning models spend part of it thinking, so a lower cap can cut the JSON short. `plan` prints every problem it sends back to the model.
+- `llm.max_tokens` (default 4096) caps each `plan` reply. Reasoning models spend part of it thinking, so a lower cap can cut the JSON short. `plan` prints every problem it sends back to the model, and saves a reply it could not read to `src/private/plan-debug/attempt-N.txt` (git-ignored).
 
 ## Channel data: `~/.claude/youtube/` kept, with repo-local profiles as the source
 

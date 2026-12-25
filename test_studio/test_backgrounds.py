@@ -96,7 +96,7 @@ class ScriptTests(unittest.TestCase):
 
         err = io.StringIO()
         with mock.patch.object(studio, "chat", fake_chat), mock.patch.object(studio, "cast_poses", return_value=POSES), \
-                mock.patch("sys.stderr", err):
+                mock.patch("sys.stderr", err), tempfile.TemporaryDirectory() as t, mock.patch.object(studio, "ROOT", Path(t)):
             with self.assertRaises(ValueError):
                 studio.plan(cfg, "a walk", studio.load_profile({}), retries=1)
         out = err.getvalue()

@@ -272,12 +272,48 @@ def metadata_errors(meta):
 
 
 def extract_json(content):
-    """Pull one JSON object out of a model reply: drops reasoning blocks and code fences."""
-    text = re.sub(r"<think>.*?</think>", "", content, flags=re.S | re.I).strip()
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end <= start:
+    """Pull one JSON object out of a model reply.
+
+    Drops reasoning blocks, prefers a ```json fence, then takes the first {...} that parses, so a
+    line of prose before or after the object does no harm. A reply that opens an object but never
+    closes it was cut off, usually because the model ran out of reply tokens.
+    """
+    text = re.sub(r"<think>.*?(</think>|\Z)", "", content or "", flags=re.S | re.I).strip()
+    if not text:
+        raise ValueError("The reply was empty (the model may have used its whole token budget thinking).")
+    fenced = re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", text, flags=re.S | re.I)
+    decoder = json.JSONDecoder()
+    first_error = None
+    for chunk in fenced + [text]:
+        for m in re.finditer(r"\{", chunk):
+            try:
+                obj, _ = decoder.raw_decode(chunk, m.start())
+            except ValueError as e:
+                first_error = first_error or e
+                continue
+            if isinstance(obj, dict):
+                return obj
+    if "{" not in text:
         raise ValueError("The reply has no JSON object.")
-    return json.loads(text[start:end + 1])
+    if text.count("{") > text.count("}") or text.count("[") > text.count("]"):
+        raise ValueError("The reply was cut off before the JSON object ended (too long for the reply tokens).")
+    raise ValueError("The JSON object does not parse: " + str(first_error))
+
+
+def save_raw_reply(attempt, content):
+    """Keep a failed reply for reading: src/private/plan-debug/attempt-N.txt (git-ignored)."""
+    folder = ROOT / "src/private/plan-debug"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"attempt-{attempt}.txt"
+    path.write_text(content or "", encoding="utf-8")
+    return path
+
+
+def reply_preview(content, size=160):
+    text = (content or "").replace("\n", " ")
+    if len(text) <= 2 * size:
+        return text
+    return text[:size] + " ... " + text[-size:]
 
 
 def endpoint(llm):
@@ -358,6 +394,9 @@ def plan(cfg, topic, profile=None, retries=2):
             problems = episode_errors(data, cfg["cast"], profile["format"], poses, backgrounds)
         except ValueError as e:  # json.JSONDecodeError is a ValueError
             problems = ["Your reply was not one valid JSON object: " + str(e)]
+            saved = save_raw_reply(attempt + 1, content)
+            print(f"Attempt {attempt + 1}: reply of {len(content or '')} characters, saved to "
+                  f"{saved.relative_to(ROOT)}: {reply_preview(content)}", file=sys.stderr)
         if not problems:
             return data
         last = attempt == retries
