@@ -6,11 +6,12 @@
 
 **A Remotion toolkit for watercolour-style vertical stories, animated entirely in code.**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-25324b?style=for-the-badge)](LICENSE)
+[![Code: MIT](https://img.shields.io/badge/Code-MIT-25324b?style=for-the-badge)](LICENSE)
+[![Characters: CC BY 4.0](https://img.shields.io/badge/Characters-CC%20BY%204.0-ef9f27?style=for-the-badge)](characters/LICENSE)
 [![Remotion](https://img.shields.io/badge/Remotion-Video%20framework-6c4df6?style=for-the-badge)](https://www.remotion.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-React%20components-3178c6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 
-[Demo](#demo) · [What it does](#what-it-does) · [Run locally](#how-to-run) · [Your own characters](#your-own-characters-and-episodes) · [Licences](#licences-and-credits)
+[Demo](#demo) · [What it does](#what-it-does) · [Run locally](#how-to-run) · [Characters](#the-pips-sunny-forest-characters) · [Your own characters](#your-own-characters-and-episodes) · [Licences](#licences-and-credits)
 
 </div>
 
@@ -113,6 +114,17 @@ On macOS or Linux, use `.venv-voice/bin/python` instead. The voice script rewrit
 ffmpeg -i out/demo.mp4 -vf "fps=12,scale=270:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse" docs/demo.gif
 ```
 
+## The Pip's Sunny Forest characters
+
+[`characters/`](characters/) holds the six characters of the *Pip's Sunny Forest* children's channel,
+created by Md. Abul Hasnat: Pip, Mimi, Bruno, Tito, Grandma Owl and Ducky. Their art, pose sheets,
+cut-out PNGs and pose rigs are free to use under **CC BY 4.0**, commercially too, as long as you credit
+the creator. The [character bible](characters/CHARACTER_BIBLE.md) says how each one looks, sounds and
+behaves, and [characters/README.md](characters/README.md) gives the exact credit line.
+
+To animate one with this renderer, point a cast entry at its rig, for example
+`"rig": {"pose_rig": "characters/pip/cut/rig.json"}` (see [Pose-swap characters](docs/POSE-RIG.md)).
+
 ## Your own characters and episodes
 
 Keep your own cast and stories in `src/private/` and `scripts/private/`. Both are git-ignored, so they are never published.
@@ -126,7 +138,8 @@ Keep your own cast and stories in `src/private/` and `scripts/private/`. Both ar
 `.githooks/pre-commit` runs `scripts/check_private.mjs` before every commit. `npm install` switches it on by setting `core.hooksPath`; you can also run it yourself with `npm run check:private`. The guard refuses a commit that stages any of the following:
 
 - anything under `src/private/`, `scripts/private/`, `assets/characters/` or `output/`
-- `CHARACTER_*`, `STORY_BACKLOG*` or `EPISODE_LOG*` files
+- `CHARACTER_*`, `STORY_BACKLOG*` or `EPISODE_LOG*` files (outside the public `characters/` folder)
+- a `v1` folder, `*-check.png` or `calibration.png` inside `characters/`
 - `*.mp4` files
 - text containing a private character or channel name
 
@@ -134,7 +147,12 @@ The names are stored only as short SHA-256 hashes, so the guard itself does not 
 
 ## Licences and credits
 
-This repository's code is under the **MIT licence** (see `LICENSE`). It depends on, but does not include, the following:
+This repository has two licences:
+
+- **Code** (everything outside `characters/`): the **MIT licence**, see [`LICENSE`](LICENSE).
+- **Characters** (`characters/`): the Pip's Sunny Forest characters by Md. Abul Hasnat, **[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)**, see [`characters/LICENSE`](characters/LICENSE). Credit line: *Pip's Sunny Forest characters by Md. Abul Hasnat, CC BY 4.0 — https://github.com/Hasnat26/US-Shorts-Studio*. The licence does not cover the channel's name or logo beyond the credit line.
+
+The code depends on, but does not include, the following:
 
 - **[Remotion](https://www.remotion.dev)**: the video framework. **Remotion is not MIT and not open source; it is source-available under the [Remotion License](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md).** It is free for individuals, for for-profit organisations with up to 3 employees, for non-profits, and for evaluation. Larger companies need a paid company licence, and each person or company that runs this project needs the right licence for themselves. The MIT licence here covers only this repository's own code and grants no rights in Remotion. Checked against Remotion's LICENSE.md and licence FAQ on 2026-12-08; see their [licence page](https://www.remotion.dev/docs/license) for the current terms.
 - **[Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)** by hexgrad: text-to-speech model and `kokoro` package, **Apache-2.0**. Used only by the optional voice script.

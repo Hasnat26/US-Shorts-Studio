@@ -1,4 +1,6 @@
-# ---- private: the channel's cast, stories and outputs (backed up in OneDrive, never published)
+# ---- private: source art, stories and outputs (backed up in OneDrive, never published)
+# The finished, public cast lives in characters/ (CC BY 4.0) and is not ignored.
+# scripts/publish-characters.ps1 copies it there from assets/characters/.
 src/private/
 scripts/private/
 assets/
