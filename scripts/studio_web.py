@@ -517,6 +517,30 @@ class Handler(BaseHTTPRequestHandler):
                 left -= len(chunk)
 
 
+def edge_path():
+    """Microsoft Edge on Windows, if installed (used to open the page as its own app window)."""
+    if os.name != "nt":
+        return None
+    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"), os.environ.get("LOCALAPPDATA")):
+        if base:
+            p = Path(base) / "Microsoft/Edge/Application/msedge.exe"
+            if p.is_file():
+                return p
+    return None
+
+
+def open_page(url, app_window=True):
+    """Open the page in its own window (Edge app mode) when possible, else in the default browser."""
+    edge = edge_path() if app_window else None
+    if edge:
+        try:
+            subprocess.Popen([str(edge), "--app=" + url, "--window-size=960,1040"])
+            return
+        except OSError:
+            pass
+    webbrowser.open(url)
+
+
 def make_server(app, port=8765):
     """Bind to 127.0.0.1 only. port=0 picks a free port (used by the tests)."""
     handler = type("BoundHandler", (Handler,), {"app": app, "origins": set()})
@@ -532,6 +556,7 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--output-dir", help="copy finished videos and their text here (e.g. a Google Drive folder)")
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--browser-tab", action="store_true", help="open a tab in the default browser instead of an app window")
     args = parser.parse_args()
     if not 1024 <= args.port <= 65535:
         print("Studio stopped: --port must be 1024-65535.", file=sys.stderr)
@@ -547,14 +572,14 @@ def main():
     except OSError:
         print("The studio page seems to be running already:", url)
         if not args.no_browser:
-            webbrowser.open(url)
+            open_page(url, not args.browser_tab)
         return 0
     print("Studio page:", url)
     print("Close this window (or press Ctrl+C) to stop it.")
     if app.output_dir:
         print("Finished videos are also copied to:", app.output_dir)
     if not args.no_browser:
-        threading.Timer(0.8, webbrowser.open, args=(url,)).start()
+        threading.Timer(0.8, open_page, args=(url, not args.browser_tab)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

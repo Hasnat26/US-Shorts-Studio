@@ -21,7 +21,7 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $root
-$Host.UI.RawUI.WindowTitle = "US Shorts Studio - close this window to stop"
+$Host.UI.RawUI.WindowTitle = "US Shorts Studio server - close to stop"
 
 function Test-LocalPort([int]$p) {
     # ConnectAsync with a short wait: a plain Connect to a closed localhost port can hang for seconds on Windows
@@ -29,9 +29,23 @@ function Test-LocalPort([int]$p) {
     try { return ($client.ConnectAsync("127.0.0.1", $p).Wait(500) -and $client.Connected) } catch { return $false } finally { $client.Close() }
 }
 
+function Open-StudioPage([string]$url) {
+    # Its own app window in Edge, so it does not join a tab strip in an open browser window
+    $edge = @("${env:ProgramFiles(x86)}", "$env:ProgramFiles", "$env:LOCALAPPDATA") |
+        Where-Object { $_ } | ForEach-Object { Join-Path $_ "Microsoft\Edge\Application\msedge.exe" } |
+        Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if ($edge) { Start-Process $edge -ArgumentList "--app=$url", "--window-size=960,1040" } else { Start-Process $url }
+}
+
+function Show-Problem([string]$text) {
+    # The server window starts minimised, so a problem is shown in a message box as well
+    Add-Type -AssemblyName PresentationFramework
+    [void][System.Windows.MessageBox]::Show($text, "US Shorts Studio")
+}
+
 if (Test-LocalPort $Port) {
     Write-Host "The studio page is already running. Opening it."
-    Start-Process "http://127.0.0.1:$Port/"
+    Open-StudioPage "http://127.0.0.1:$Port/"
     exit 0
 }
 
@@ -55,4 +69,7 @@ if (-not (Test-Path -LiteralPath $py)) { $py = "python" }
 $studioArgs = @("scripts\studio_web.py", "--config", $Config, "--port", $Port)
 if ($OutputDir) { $studioArgs += @("--output-dir", $OutputDir) }
 & $py @studioArgs
-if ($LASTEXITCODE -ne 0) { Write-Host ""; Read-Host "The studio stopped. Press Enter to close this window" }
+if ($LASTEXITCODE -ne 0) {
+    Show-Problem "The studio stopped. Open the 'US Shorts Studio server' window on the taskbar to see why."
+    Read-Host "The studio stopped. Press Enter to close this window"
+}

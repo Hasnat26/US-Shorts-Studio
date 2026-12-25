@@ -30,6 +30,7 @@ $link = $shell.CreateShortcut($path)
 $link.TargetPath = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
 $link.Arguments = $arguments
 $link.WorkingDirectory = $root
+$link.WindowStyle = 7  # minimised: the server window stays on the taskbar, the page opens in its own window
 $link.Description = "Open the US Shorts Studio page"
 $link.Save()
 Write-Host "Desktop icon made: $path"

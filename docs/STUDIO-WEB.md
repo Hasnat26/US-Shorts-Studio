@@ -32,8 +32,10 @@ Optional settings, passed the same way:
 | `-Port` | The page's port, default `8765`. |
 | `-OutputDir` | A folder that receives a copy of every finished video, e.g. a Google Drive for desktop folder. |
 
-Double-click **US Shorts Studio** on the desktop. A PowerShell window opens (close it to stop the
-studio) and the browser opens `http://127.0.0.1:8765/`. Run `scripts\make-studio-shortcut.ps1`
+Double-click **US Shorts Studio** on the desktop. The page opens in its own window (Microsoft Edge
+app mode; the default browser if Edge is missing) at `http://127.0.0.1:8765/`. The server runs in a
+minimised PowerShell window on the taskbar, **US Shorts Studio server - close to stop**. Closing the
+page leaves the server running, and the icon then just opens the page again. Run `scripts\make-studio-shortcut.ps1`
 again with other settings to replace the icon. To start without an icon:
 
 ```powershell

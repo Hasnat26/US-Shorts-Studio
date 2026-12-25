@@ -60,7 +60,7 @@ async function loadRecent() {
   for (const ep of episodes) {
     list.append(el("li", {}, [
       el("button", { className: "link", text: ep.title || ep.name, onclick: () => openEpisode(ep.name) }),
-      el("span", { className: "muted", text: ep.video ? "  · video ready" : "  · script only" }),
+      el("span", { className: "muted", text: ` (${ep.name})` + (ep.video ? " · video ready" : " · script only") }),
     ]));
   }
 }
