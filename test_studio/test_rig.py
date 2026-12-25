@@ -189,7 +189,11 @@ class FlapBuildTests(unittest.TestCase):
             self.assertEqual(rig["poses"]["flying"]["flap"], ["flap-up", "flap-down"])
             self.assertEqual(face_rig.flap_frames(rig), {"flap-up", "flap-down"})
             self.assertAlmostEqual(rig["poses"]["flap-up"]["face"][1] - rig["poses"]["flap-down"]["face"][1], 100, delta=6)
-            self.assertTrue((cut / "calibration.png").is_file())
+            up, down = rig["poses"]["flap-up"], rig["poses"]["flap-down"]
+            self.assertAlmostEqual(down["face"][2] / up["face"][2], 1, delta=0.03)  # pinned to flap-up's head
+            self.assertAlmostEqual(down.get("rot", 0), up.get("rot", 0), delta=2)
+            sheet = Image.open(cut / "calibration.png")
+            self.assertGreater(sheet.height, 3 * 520)  # three pose rows plus the overlaid flap check
             # a rebuild without --flap keeps the loop
             face_rig.build(cut, ["flying", "flap-up", "flap-down"])
             self.assertEqual(face_rig.load_rig(cut / "rig.json")["poses"]["flying"]["flap"], ["flap-up", "flap-down"])
@@ -221,6 +225,19 @@ class FlapRigTests(unittest.TestCase):
             poses = studio.cast_poses({"hero": {"rig": {"pose_rig": "x"}}})
         self.assertNotIn("waving", poses["hero"])
         self.assertIn("jumping", poses["hero"])
+
+    def test_cast_idle_default_and_flap_fps_checked(self):
+        base = {"voice": "af_sky", "rig": {"file": "x.png"}, "cx": 1, "bottom": 2, "width": 3}
+        for extra, ok in (({"idle_default": True, "flap_fps": 4}, True), ({"idle_default": "yes"}, False),
+                          ({"flap_fps": 0}, False), ({"flap_fps": 60}, False)):
+            with tempfile.TemporaryDirectory() as t:
+                path = Path(t) / "studio.json"
+                path.write_text(json.dumps({"cast": {"mimi": {**base, **extra}}}), encoding="utf-8")
+                if ok:
+                    self.assertTrue(studio.load_config(path)["cast"]["mimi"]["idle_default"])
+                else:
+                    with self.assertRaises(ValueError):
+                        studio.load_config(path)
 
     def test_cli_flap_pose_must_be_in_poses(self):
         with mock.patch("sys.stderr") as err:

@@ -49,6 +49,10 @@ def load_config(path=None):
             raise ValueError("Each character needs a rig and position.")
         if isinstance(c["rig"], dict) and "pose_rig" in c["rig"]:
             pose_rig_path(c["rig"]["pose_rig"])
+        if "idle_default" in c and not isinstance(c["idle_default"], bool):
+            raise ValueError(f"cast.{name}.idle_default must be true or false.")
+        if "flap_fps" in c and not (type(c["flap_fps"]) in (int, float) and 1 <= c["flap_fps"] <= 30):
+            raise ValueError(f"cast.{name}.flap_fps must be a number from 1 to 30.")
     return cfg
 
 
@@ -458,7 +462,8 @@ def render(cfg, name):
     timeline = add_poses_and_mouths(read_json(folder / "timeline.json"), data["lines"], poses)
     timeline = add_backgrounds(timeline, data["lines"], default_bg, staged)
     props = {"timeline": timeline, "background": default_bg, "cast": {
-        k: {"rig": rigs[k], **{x: v[x] for x in ("cx", "bottom", "width")}} for k, v in cfg["cast"].items()
+        k: {"rig": rigs[k], **{x: v[x] for x in ("cx", "bottom", "width", "idle_default", "flap_fps") if x in v}}
+        for k, v in cfg["cast"].items()
     }}
     props_path = folder / "props.json"
     write_json(props_path, props)

@@ -24,6 +24,7 @@ export const PosePuppet: React.FC<{
 	readonly frame?: string;
 }> = ({rig, pose, cx, bottom, width, mouth = null, blink = false, squash = 1, flip = false, frame}) => {
 	const pl = framePlace(rig, pose, frame ?? pose, cx, bottom, width);
+	const spin = 'spin' in pl ? pl.spin : 0;
 	const patch = (src: string, box: PatchBox, kind: 'mouth' | 'eyes') => {
 		const q = patchPlace(pl.pose, box, rig.ref, kind);
 		return (
@@ -52,9 +53,18 @@ export const PosePuppet: React.FC<{
 				transform: `scaleX(${(flip ? -1 : 1) / Math.sqrt(squash)}) scaleY(${squash})`,
 			}}
 		>
-			<Img src={staticFile(pl.pose.file)} style={{position: 'absolute', left: 0, top: 0, width: pl.w, height: pl.h}} />
-			{mouth ? patch(rig.mouth.files[mouth], rig.mouth, 'mouth') : null}
-			{blink ? patch(rig.eyes.file, rig.eyes, 'eyes') : null}
+			<div
+				style={{
+					position: 'absolute',
+					inset: 0,
+					transformOrigin: `${pl.pose.face[0] * pl.k}px ${pl.pose.face[1] * pl.k}px`,
+					transform: spin ? `rotate(${spin}deg)` : undefined,
+				}}
+			>
+				<Img src={staticFile(pl.pose.file)} style={{position: 'absolute', left: 0, top: 0, width: pl.w, height: pl.h}} />
+				{mouth ? patch(rig.mouth.files[mouth], rig.mouth, 'mouth') : null}
+				{blink ? patch(rig.eyes.file, rig.eyes, 'eyes') : null}
+			</div>
 		</div>
 	);
 };

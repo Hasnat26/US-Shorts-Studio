@@ -62,11 +62,14 @@ export const posePlace = (rig: PoseRig, pose: string, cx: number, bottom: number
 	return {pose: p, k, left: faceX - p.face[0] * k, top: bottom - h - (p.lift ?? 0) * h, w: p.w * k, h};
 };
 
-/** The PNG to show for a pose at frame f: its flap frames in turn, or the pose itself. */
-export const flapFrame = (rig: PoseRig, pose: string, f: number, fps = 30) => {
+/** Flap frames shown per second when neither the rig nor the cast entry says (3 wing beats with two frames). */
+export const FLAP_FPS = 6;
+
+/** The PNG to show for a pose at frame f: its flap frames in turn, or the pose itself. `rate` overrides the rig's flap_fps. */
+export const flapFrame = (rig: PoseRig, pose: string, f: number, fps = 30, rate?: number) => {
 	const fl = rig.poses[pose]?.flap;
 	if (!fl || !fl.length) return pose;
-	const per = rig.poses[pose].flap_fps ?? 10;
+	const per = rate ?? rig.poses[pose].flap_fps ?? FLAP_FPS;
 	return fl[Math.floor((Math.max(0, f) * per) / fps) % fl.length];
 };
 
@@ -81,7 +84,10 @@ export const framePlace = (rig: PoseRig, pose: string, frame: string, cx: number
 	const faceX = pl.left + pl.pose.face[0] * pl.k;
 	const faceY = pl.top + pl.pose.face[1] * pl.k;
 	const k = (pl.k * pl.pose.face[2]) / fr.face[2];
-	return {pose: fr, k, left: faceX - fr.face[0] * k, top: faceY - fr.face[1] * k, w: fr.w * k, h: fr.h * k};
+	// turn the frame about its face so its head has the first frame's tilt (spin, degrees clockwise)
+	const first = rig.poses[rig.poses[pose]?.flap?.[0] ?? frame] ?? fr;
+	const spin = (first.rot ?? 0) - (fr.rot ?? 0);
+	return {pose: fr, k, left: faceX - fr.face[0] * k, top: faceY - fr.face[1] * k, w: fr.w * k, h: fr.h * k, spin};
 };
 
 export type PoseLine = {readonly speaker: string; readonly from: number; readonly to: number; readonly pose?: string};

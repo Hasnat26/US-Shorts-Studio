@@ -17,8 +17,9 @@ patches (degrees), "mouth_offset" / "eyes_offset" nudge one patch in pose pixels
 "manual": true keeps build from overwriting that pose's numbers. "lift" raises the pose off
 the ground (fraction of its height), for a jump. "shake": true shakes the camera on that pose.
 "flap": ["flap-up", "flap-down"] makes a pose loop through other poses' PNGs (wing frames) for as
-long as the character holds it, "flap_fps" times a second (default 10). Each frame is lined up on
-its own face anchor, so a head that sits a little differently in one frame does not jump.
+long as the character holds it, "flap_fps" frames a second (default 6, three wing beats). build
+pins the head: every frame after the first gets its face anchor (place, size and tilt) by matching
+the first frame's own head, and the renderer lines each frame up on it, so the head stays put.
 
 Patch placement (the renderer uses the same formula):
   centre = face_xy + R(rot) * (patch_centre - ref) * scale + offset;  size = patch_size * scale
@@ -401,6 +402,38 @@ def flap_frames(rig):
     return {x for p in rig["poses"].values() for x in p.get("flap", [])}
 
 
+def pin_flap_frames(cut, poses, parts, report):
+    """Give every flap frame after the first the face of the first frame's head, found by matching that head.
+
+    Matching the frame's own painted head is far steadier than matching the face sheet in each frame.
+    Frames marked "manual" keep their numbers.
+    """
+    hw, hh = parts["head"]["w"], parts["head"]["h"]
+    rx, ry = parts["ref"]
+    for name, p in poses.items():
+        frames = p.get("flap") or []
+        if len(frames) < 2 or frames[0] not in poses:
+            continue
+        first = poses[frames[0]]
+        fx, fy, s = first["face"]
+        ref_gray = _gray(Image.open(cut / first["file"]).convert("RGBA"))
+        x0, y0 = max(0, round(fx - rx * s)), max(0, round(fy - ry * s))
+        x1, y1 = min(ref_gray.shape[1], round(fx + (hw - rx) * s)), min(ref_gray.shape[0], round(fy + (hh - ry) * s))
+        tpl = ref_gray[y0:y1, x0:x1]
+        dx, dy = fx - (x0 + x1) / 2, fy - (y0 + y1) / 2  # face point relative to the template centre
+        for other in frames[1:]:
+            q = poses.get(other)
+            if q is None or q.get("manual") or other == frames[0]:
+                continue
+            gray = _gray(Image.open(cut / q["file"]).convert("RGBA"))
+            score, k, r, cx, cy = match(gray, tpl, np.linspace(0.94, 1.06, 7), (-4, -2, 0, 2, 4))
+            q["face"] = [round(float(cx + dx * k), 1), round(float(cy + dy * k), 1), round(float(s * k), 3)]
+            q["rot"] = round(float(first.get("rot", 0) - r), 1)  # PIL turns counter-clockwise, CSS clockwise
+            report.append(f"{other}: head pinned to {frames[0]}: moved ({q['face'][0] - fx:+.0f}, "
+                          f"{q['face'][1] - fy:+.0f}) px, size x{k:.2f}, tilt {q['rot'] - first.get('rot', 0):+.0f}"
+                          f" deg, match {score:.2f}" + ("  <- check this one" if score < 0.6 else ""))
+
+
 def build(cut, pose_names, default=None, lift=None, shake=(), flap=None):
     """flap = {"flying": ["flap-up", "flap-down"]}: the frames are found like poses and looped on that pose."""
     cut = Path(cut)
@@ -442,6 +475,7 @@ def build(cut, pose_names, default=None, lift=None, shake=(), flap=None):
         poses[name] = p
         report.append(f"{name}: face at ({p['face'][0]:.0f}, {p['face'][1]:.0f}) scale {p['face'][2]:.2f} "
                       f"tilt {p['rot']:.0f} match {f['score']:.2f}" + ("  <- check this one" if f["score"] < 0.3 else ""))
+    pin_flap_frames(cut, poses, parts, report)
     rig = {"version": 1, "default_pose": default or pose_names[0], "head": parts["head"], "ref": parts["ref"],
            "mouth": parts["mouth"], "eyes": parts["eyes"], "poses": poses}
     errors = rig_errors(rig, cut)
@@ -498,12 +532,47 @@ def calibration(cut, rig):
             row.paste(t, (x, 6))
             x += t.width + 12
         rows.append(row)
+    for name, p in rig["poses"].items():
+        if p.get("flap"):
+            rows.append(_flap_check(cut, rig, name, tile_h))
     sheet = Image.new("RGB", (max(r.width for r in rows), sum(r.height for r in rows)), (255, 255, 255))
     y = 0
     for r in rows:
         sheet.paste(r, (0, y))
         y += r.height
     return sheet
+
+
+def _flap_check(cut, rig, name, tile_h):
+    """One row: the flap frames laid over each other as the renderer lines them up. One sharp head = pinned."""
+    from PIL import ImageDraw
+    frames = [rig["poses"][f] for f in rig["poses"][name]["flap"]]
+    first = frames[0]
+    s0, rot0 = first["face"][2], first.get("rot", 0)
+    size = 1400
+    canvas = Image.new("RGBA", (size, size), (255, 255, 255, 255))
+    lines = []
+    for q in frames:
+        im = Image.open(cut / q["file"]).convert("RGBA")
+        k = s0 / q["face"][2]
+        im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+        fx, fy = q["face"][0] * k, q["face"][1] * k
+        spin = rot0 - q.get("rot", 0)  # the renderer turns the frame by this (clockwise) about the face
+        if spin:
+            im = im.rotate(-spin, resample=Image.BICUBIC, center=(fx, fy))
+        faded = im.copy()
+        faded.putalpha(im.getchannel("A").point(lambda a: a // 2))
+        canvas.alpha_composite(faded, (round(size / 2 - fx), round(size / 2 - fy)))
+        lines.append(f"{q['file']}: face ({q['face'][0] - first['face'][0]:+.0f}, {q['face'][1] - first['face'][1]:+.0f}) "
+                     f"x{q['face'][2] / s0:.2f} tilt {q.get('rot', 0) - rot0:+.0f}")
+    box = canvas.getbbox() or (0, 0, size, size)
+    tile = canvas.crop(box).convert("RGB")
+    tile = tile.resize((max(1, round(tile.width * tile_h / tile.height)), tile_h), Image.LANCZOS)
+    row = Image.new("RGB", (tile.width + 420, tile_h + 12), (255, 255, 255))
+    ImageDraw.Draw(row).text((8, 8), f"{name}: flap frames overlaid\n(one sharp head = pinned)\n"
+                             + "\n".join(lines), fill=(0, 0, 0))
+    row.paste(tile, (420, 6))
+    return row
 
 
 def main(argv=None):

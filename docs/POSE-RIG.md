@@ -106,11 +106,26 @@ mouth closed), cut them like poses, and name them in `--flap`:
 ```
 
 `rig.json` then has `"flap": ["flap-up", "flap-down"]` on `flying`; the frames are stored as poses
-too, but a script cannot pick them. The renderer shows the frames in turn, 10 a second (set
-`"flap_fps"` on the pose to change it). Each frame is lined up on its own face anchor, so the head
-stays put even if wings make the PNG taller above or below; mouth and blink patches follow the frame.
-`calibration.png` shows every frame on its own row; if a head looks off in one, fix that frame's
-`face` and mark it `"manual": true`. Only the pose that has `flap` loops; other poses stay still.
+too, but a script cannot pick them. The renderer shows the frames in turn, 6 a second by default
+(three wing beats). Set `"flap_fps"` on the pose in `rig.json`, or on the character in the settings
+file, to change it.
+
+The head stays pinned. `build` takes the first frame's own painted head and finds it in every other
+frame, then stores that frame's face place, size and tilt; the renderer lines each frame up on it and
+turns a tilted frame back. The build prints how far each head moved, and `calibration.png` ends with
+a row that lays the frames over each other as the renderer will: one sharp head means it is pinned.
+If a head is still off, edit that frame's `face` / `rot` in `rig.json`, add `"manual": true`, and
+run `preview`.
+
+Only the pose that has `flap` loops; other poses stay still. For a character that should fly
+whenever it is not acting, set `"idle_default": true` on it in the settings file: between its own
+lines (while others speak, and before and after) it shows its default pose, which flaps if that
+pose has `flap`. On its own lines it takes the pose the script gives it.
+
+```json
+"mimi": {"voice": "af_nova", "cx": 470, "bottom": 1320, "width": 250, "idle_default": true, "flap_fps": 6,
+         "rig": {"pose_rig": "assets/characters/poses/mimi/cut/rig.json"}}
+```
 
 ## How the face moves
 

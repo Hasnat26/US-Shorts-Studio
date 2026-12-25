@@ -10,7 +10,13 @@ import {blinkAt, bob} from '../lib/motion';
 import {episode, type Timeline} from '../lib/episode';
 import {flapFrame, poseAt, type MouthShape, type PoseRig} from '../lib/poseRig';
 
-type CastEntry = {rig: Rig | PoseRig; cx: number; bottom: number; width: number};
+type CastEntry = {
+  rig: Rig | PoseRig; cx: number; bottom: number; width: number;
+  /** between its own lines the character shows its default pose (e.g. a bird that hovers and flaps) */
+  idle_default?: boolean;
+  /** flap frames per second, overriding the rig's flap_fps */
+  flap_fps?: number;
+};
 
 export type StoryProps = {
   timeline: Timeline;
@@ -64,11 +70,14 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
       return <Puppet key={id} rig={c.rig} cx={c.cx} bottom={y} width={c.width}
         blink={blinkAt(frame, 95, i * 19)} mouth={ep.mouthOf(id, frame)} />;
     }
-    const {pose, since} = poseAt(timeline.lines, id, frame, c.rig.default_pose);
-    if (since >= 0 && c.rig.poses[pose]?.shake) jolt += shake(frame, since, 14, 9);
     const line = timeline.lines.find(l => l.speaker === id && frame >= l.from && frame < l.to);
+    const held = poseAt(timeline.lines, id, frame, c.rig.default_pose);
+    const idle = c.idle_default && !line;
+    const pose = idle ? c.rig.default_pose : held.pose;
+    const since = idle ? -1 : held.since;
+    if (since >= 0 && c.rig.poses[pose]?.shake) jolt += shake(frame, since, 14, 9);
     const mouth = line ? ((line.vis?.[frame - line.from] ?? 'rest') as MouthShape) : null;
-    return <PosePuppet key={id} rig={c.rig} pose={pose} frame={flapFrame(c.rig, pose, frame, timeline.fps || 30)}
+    return <PosePuppet key={id} rig={c.rig} pose={pose} frame={flapFrame(c.rig, pose, frame, timeline.fps || 30, c.flap_fps)}
       cx={c.cx} bottom={y} width={c.width}
       mouth={mouth} blink={blinkAt(frame, 95, i * 19) > 0.5}
       squash={since >= 0 ? pulse(frame, since, -0.06, 8) : 1} />;
