@@ -97,5 +97,9 @@ does not have, and `plan` tells the model which poses exist. To try a rig on an 
 - **Camera:** each line eases to a new framing on the speaker (wide, close, medium in turn).
 - **Idle:** a gentle up-and-down bob.
 
+**Known limit:** the talking mouths all come from one face sheet, usually a happy one. A pose with a
+different mood (sad, worried) shows that happy mouth while it speaks. Until a mood has its own face
+sheet, give speaking lines a neutral or happy pose and use the sad pose for silent moments.
+
 Patch placement, used by both `face_rig.py` and `src/lib/poseRig.ts`:
 `centre = face_xy + R(rot) * (patch_centre - ref) * scale + offset`, `size = patch_size * scale`.
