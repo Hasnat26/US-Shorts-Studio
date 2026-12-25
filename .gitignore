@@ -58,3 +58,6 @@ token*.json
 # Independent studio: local configuration, episode data and OAuth credentials
 studio.local.json
 .studio-secrets/
+
+# extra local settings files (studio.py --config)
+studio.*.local.json

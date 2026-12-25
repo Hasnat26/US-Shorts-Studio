@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "default_pose": "standing",
+  "head": {"w": 430, "h": 316},
+  "ref": [217.5, 193.8],
+  "mouth": {
+    "cx": 218.0, "cy": 223.5, "w": 180.0, "h": 99.8,
+    "files": {"rest": "mouth-rest.png", "ah": "mouth-ah.png", "ee": "mouth-ee.png",
+              "oh": "mouth-oh.png", "oo": "mouth-oo.png", "m": "mouth-m.png"}
+  },
+  "eyes": {"cx": 217.5, "cy": 159.0, "w": 215.5, "h": 89.6, "file": "eyes-closed.png"},
+  "poses": {
+    "standing": {"file": "standing.png", "w": 503, "h": 725, "face": [254.0, 213.5, 1.177], "rot": 0, "eyes_offset": [0, 2]},
+    "waving": {"file": "waving.png", "w": 520, "h": 720, "face": [265.0, 208.0, 1.177], "rot": 12},
+    "jumping": {"file": "jumping.png", "w": 790, "h": 890, "face": [454.0, 252.0, 1.391], "rot": -12, "lift": 0.07},
+    "surprised": {"file": "surprised.png", "w": 650, "h": 920, "face": [326.0, 274.0, 1.543], "shake": true,
+                  "mouth_offset": [0, -3], "manual": true}
+  }
+}

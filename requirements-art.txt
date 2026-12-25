@@ -1,0 +1,6 @@
+# Optional: only needed to cut character sheets and build pose rigs
+# (scripts/sheet_cut.py, scripts/face_rig.py). Install into the same venv as the voice tools:
+#   .venv-voice/Scripts/python -m pip install -r requirements-art.txt
+numpy
+Pillow
+scipy

@@ -1,0 +1,58 @@
+import React from 'react';
+import {Img, staticFile} from 'remotion';
+import {patchPlace, posePlace, type MouthShape, type PatchBox, type PoseRig} from '../lib/poseRig';
+
+/**
+ * A painted character that swaps whole-body pose PNGs, with mouth shapes and closed eyes laid over the face.
+ * Placed by the feet (cx, bottom) in scene pixels; `width` is the scene width of the default pose.
+ *  - mouth: a mouth shape while speaking, or null to show the pose's own painted mouth
+ *  - blink: true shows the closed-eye patch
+ *  - squash > 1 = taller/thinner (pivot at the feet), for a pop when the pose changes
+ * Clean images only: no blur or watercolour filters here, the art already carries its texture.
+ */
+export const PosePuppet: React.FC<{
+	readonly rig: PoseRig;
+	readonly pose: string;
+	readonly cx: number;
+	readonly bottom: number;
+	readonly width: number;
+	readonly mouth?: MouthShape | null;
+	readonly blink?: boolean;
+	readonly squash?: number;
+	readonly flip?: boolean;
+}> = ({rig, pose, cx, bottom, width, mouth = null, blink = false, squash = 1, flip = false}) => {
+	const pl = posePlace(rig, pose, cx, bottom, width);
+	const patch = (src: string, box: PatchBox, kind: 'mouth' | 'eyes') => {
+		const q = patchPlace(pl.pose, box, rig.ref, kind);
+		return (
+			<Img
+				src={staticFile(src)}
+				style={{
+					position: 'absolute',
+					left: (q.x - q.w / 2) * pl.k,
+					top: (q.y - q.h / 2) * pl.k,
+					width: q.w * pl.k,
+					height: q.h * pl.k,
+					transform: q.rot ? `rotate(${q.rot}deg)` : undefined,
+				}}
+			/>
+		);
+	};
+	return (
+		<div
+			style={{
+				position: 'absolute',
+				left: pl.left,
+				top: pl.top,
+				width: pl.w,
+				height: pl.h,
+				transformOrigin: '50% 100%',
+				transform: `scaleX(${(flip ? -1 : 1) / Math.sqrt(squash)}) scaleY(${squash})`,
+			}}
+		>
+			<Img src={staticFile(pl.pose.file)} style={{position: 'absolute', left: 0, top: 0, width: pl.w, height: pl.h}} />
+			{mouth ? patch(rig.mouth.files[mouth], rig.mouth, 'mouth') : null}
+			{blink ? patch(rig.eyes.file, rig.eyes, 'eyes') : null}
+		</div>
+	);
+};

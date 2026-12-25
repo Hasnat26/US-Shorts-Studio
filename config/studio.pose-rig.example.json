@@ -1,0 +1,11 @@
+{
+  "llm": {"base_url": "http://127.0.0.1:31415/v1", "model": "auto", "allow_remote": false},
+  "background": "demo/bg.png",
+  "cast": {
+    "hero": {
+      "voice": "af_sky", "speed": 1.1, "pitch": 2,
+      "cx": 540, "bottom": 1560, "width": 520,
+      "rig": {"pose_rig": "assets/characters/poses/hero/cut/rig.json"}
+    }
+  }
+}

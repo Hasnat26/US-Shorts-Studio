@@ -12,13 +12,17 @@ import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import face_rig  # noqa: E402  (validation and lip-sync helpers; image libraries load only when needed)
+
 CONFIG = ROOT / "studio.local.json"
 EPISODES = ROOT / "src/private/episodes"
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,47}\Z")
 
 
 def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    # utf-8-sig: files saved by Windows PowerShell 5 start with a byte-order mark
+    return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
 def write_json(path, data):
@@ -31,8 +35,8 @@ def safe_slug(slug):
     return "studio-" + slug
 
 
-def load_config():
-    cfg = read_json(CONFIG)
+def load_config(path=None):
+    cfg = read_json(Path(path) if path else CONFIG)
     cast = cfg.get("cast", {})
     if not isinstance(cast, dict) or not 1 <= len(cast) <= 6:
         raise ValueError("Configure 1–6 characters in studio.local.json.")
@@ -43,7 +47,30 @@ def load_config():
             raise ValueError("Each character needs a Kokoro voice ID.")
         if not all(k in c for k in ("rig", "cx", "bottom", "width")):
             raise ValueError("Each character needs a rig and position.")
+        if isinstance(c["rig"], dict) and "pose_rig" in c["rig"]:
+            pose_rig_path(c["rig"]["pose_rig"])
     return cfg
+
+
+def pose_rig_path(rel):
+    """A pose rig.json must sit in the private art folders inside the repository."""
+    if not isinstance(rel, str):
+        raise ValueError("pose_rig must be a path such as assets/characters/poses/NAME/cut/rig.json.")
+    path = (ROOT / rel).resolve()
+    allowed = [(ROOT / d).resolve() for d in ("assets", "src/private")]
+    if path.name != "rig.json" or not any(path.is_relative_to(a) for a in allowed):
+        raise ValueError("pose_rig must be a rig.json under assets/ or src/private/.")
+    return path
+
+
+def cast_poses(cast):
+    """Pose names of every pose-swap character: {speaker: [pose, ...]}. Classic rigs are left out."""
+    out = {}
+    for name, c in cast.items():
+        rig = c.get("rig") if isinstance(c, dict) else None
+        if isinstance(rig, dict) and "pose_rig" in rig:
+            out[name] = list(face_rig.load_rig(pose_rig_path(rig["pose_rig"]))["poses"])
+    return out
 
 
 # Hard limits the renderer and voice script accept. A channel profile can only be stricter.
@@ -100,8 +127,13 @@ def load_profile(cfg):
     return prof
 
 
-def episode_errors(data, cast, fmt=None):
-    """Every problem in a draft, worded so a model can fix it. Empty list means valid."""
+def episode_errors(data, cast, fmt=None, poses=None):
+    """Every problem in a draft, worded so a model can fix it. Empty list means valid.
+
+    A line may carry a sixth item, the speaker's pose, when the speaker has a pose rig
+    (poses = {speaker: [pose names]}).
+    """
+    poses = poses or {}
     fmt = fmt or HARD
     if not isinstance(data, dict):
         return ["The top level must be a JSON object with title, description and lines."]
@@ -118,10 +150,17 @@ def episode_errors(data, cast, fmt=None):
     seen = set()
     for n, line in enumerate(lines, 1):
         where = f"line {n}"
-        if not isinstance(line, list) or len(line) != 5:
-            errors.append(f"{where} must be [id, speaker, spoken text, caption, pause_seconds].")
+        if not isinstance(line, list) or len(line) not in (5, 6):
+            errors.append(f"{where} must be [id, speaker, spoken text, caption, pause_seconds] "
+                          "with an optional sixth item, the pose.")
             continue
-        ident, speaker, text, caption, pause = line
+        ident, speaker, text, caption, pause = line[:5]
+        if len(line) == 6:
+            allowed = poses.get(speaker)
+            if not allowed:
+                errors.append(f"{where}: {json.dumps(speaker)} has no poses; drop the sixth item.")
+            elif line[5] not in allowed:
+                errors.append(f"{where}: pose {json.dumps(line[5])} is not one of: " + ", ".join(allowed) + ".")
         if not isinstance(ident, str) or not SLUG.fullmatch(ident) or ident in seen:
             errors.append(f"{where}: id must be a unique lowercase slug such as \"hook\" or \"end\".")
         seen.add(ident)
@@ -138,8 +177,8 @@ def episode_errors(data, cast, fmt=None):
     return errors
 
 
-def validate_episode(data, cast, fmt=None):
-    errors = episode_errors(data, cast, fmt)
+def validate_episode(data, cast, fmt=None, poses=None):
+    errors = episode_errors(data, cast, fmt, poses)
     if errors:
         raise ValueError(" ".join(errors))
     return data
@@ -223,8 +262,11 @@ def chat(llm, messages, max_tokens=1400):
     return reply["choices"][0]["message"]["content"] or "", reply.get("model", model)
 
 
-def plan_prompt(cfg, profile):
+def plan_prompt(cfg, profile, poses=None):
     fmt = profile["format"]
+    pose_note = "".join(
+        f" {who} can also take a pose: add it as a sixth item, one of: {', '.join(names)}."
+        for who, names in (poses or {}).items())
     return (
         f"Write an original script for one vertical YouTube Short for {profile['audience']}, "
         f"in {profile['language']}. " + " ".join(profile.get("story_rules", [])) + " "
@@ -236,20 +278,22 @@ def plan_prompt(cfg, profile):
         "ids are unique lowercase words such as hook, middle, end. "
         "Allowed speakers: " + ", ".join(cfg["cast"]) + ". "
         'Example item: ["hook", "' + next(iter(cfg["cast"])) + '", "Look up!", "Look *up*!", 0.5]'
+        + pose_note
     )
 
 
 def plan(cfg, topic, profile=None, retries=2):
     """Ask the model, check the answer, and send the exact problems back until it passes."""
     profile = profile or load_profile(cfg)
-    messages = [{"role": "system", "content": plan_prompt(cfg, profile)},
+    poses = cast_poses(cfg["cast"])
+    messages = [{"role": "system", "content": plan_prompt(cfg, profile, poses)},
                 {"role": "user", "content": topic}]
     problems = []
     for attempt in range(retries + 1):
         content, _ = chat(cfg["llm"], messages)
         try:
             data = extract_json(content)
-            problems = episode_errors(data, cfg["cast"], profile["format"])
+            problems = episode_errors(data, cfg["cast"], profile["format"], poses)
         except ValueError as e:  # json.JSONDecodeError is a ValueError
             problems = ["Your reply was not one valid JSON object: " + str(e)]
         if not problems:
@@ -278,7 +322,8 @@ def render(cfg, name):
     folder = EPISODES / slug
     data = read_json(folder / "script.json")
     meta = read_json(folder / "metadata.json")
-    validate_episode({**meta, **data}, cfg["cast"])
+    poses = cast_poses(cfg["cast"])
+    validate_episode({**meta, **data}, cfg["cast"], poses=poses)
     out = ROOT / "out" / (slug + ".mp4")
     if out.exists():
         raise ValueError("Output already exists; choose a new episode name or move the old output.")
@@ -287,7 +332,8 @@ def render(cfg, name):
         raise ValueError("npm not found.")
     if cfg["background"] == "demo/bg.png" and not (ROOT / "public/demo/bg.png").exists():
         run([npm, "run", "art"])
-    assets = [cfg["background"]] + [v["rig"]["file"] for v in cfg["cast"].values()]
+    rigs = {k: stage_rig(k, v["rig"]) if k in poses else v["rig"] for k, v in cfg["cast"].items()}
+    assets = [cfg["background"]] + [r["file"] for k, r in rigs.items() if k not in poses]
     for asset in assets:
         p = (ROOT / "public" / asset).resolve()
         if not p.is_relative_to((ROOT / "public").resolve()) or not p.is_file():
@@ -297,15 +343,71 @@ def render(cfg, name):
                         for k, v in cfg["cast"].items()})
     env = {**os.environ, "STUDIO_VOICES_FILE": str(voices)}
     run([sys.executable, "scripts/make_episode_audio.py", str(folder)], env)
-    timeline = read_json(folder / "timeline.json")
+    timeline = add_poses_and_mouths(read_json(folder / "timeline.json"), data["lines"], poses)
     props = {"timeline": timeline, "background": cfg["background"], "cast": {
-        k: {x: v[x] for x in ("rig", "cx", "bottom", "width")} for k, v in cfg["cast"].items()
+        k: {"rig": rigs[k], **{x: v[x] for x in ("cx", "bottom", "width")}} for k, v in cfg["cast"].items()
     }}
     props_path = folder / "props.json"
     write_json(props_path, props)
     out.parent.mkdir(exist_ok=True)
     run([npm, "run", "render:story", "--", str(out), "--props=" + str(props_path)])
     print("Rendered:", out)
+
+
+def stage_rig(name, rig_cfg):
+    """Copy a pose rig's PNGs to public/cast/<name>/ and return the rig with public paths."""
+    src = pose_rig_path(rig_cfg["pose_rig"])
+    rig = face_rig.load_rig(src)
+    dest = ROOT / "public" / "cast" / name
+    dest.mkdir(parents=True, exist_ok=True)
+    pub = f"cast/{name}/"
+    files = [p["file"] for p in rig["poses"].values()] + list(rig["mouth"]["files"].values()) + [rig["eyes"]["file"]]
+    for f in files:
+        shutil.copyfile(src.parent / f, dest / f)
+    out = json.loads(json.dumps(rig))
+    out["kind"] = "poses"
+    for p in out["poses"].values():
+        p["file"] = pub + p["file"]
+    out["mouth"]["files"] = {k: pub + f for k, f in out["mouth"]["files"].items()}
+    out["eyes"]["file"] = pub + out["eyes"]["file"]
+    return out
+
+
+def add_poses_and_mouths(timeline, script_lines, poses):
+    """Copy each line's pose from the script and add one mouth shape per frame for pose rigs."""
+    by_id = {line[0]: line for line in script_lines}
+    for item in timeline["lines"]:
+        line = by_id.get(item["id"])
+        if item["speaker"] in poses:
+            if line and len(line) == 6:
+                item["pose"] = line[5]
+            item["vis"] = face_rig.visemes(item["text"], item["env"])
+    return timeline
+
+
+def recast(cfg, src, name, speaker, cycle_poses=False):
+    """Copy an episode and give every line to one character (optionally stepping through its poses)."""
+    if speaker not in cfg["cast"]:
+        raise ValueError("Speaker must be one of the configured cast: " + ", ".join(cfg["cast"]) + ".")
+    source = EPISODES / safe_slug(src)
+    target = EPISODES / safe_slug(name)
+    if target.exists():
+        raise ValueError("Episode already exists; choose a new name.")
+    data = read_json(source / "script.json")
+    meta = read_json(source / "metadata.json")
+    names = cast_poses(cfg["cast"]).get(speaker, [])
+    if cycle_poses and not names:
+        raise ValueError(f"{speaker} has no pose rig, so there are no poses to step through.")
+    lines = []
+    for i, line in enumerate(data["lines"]):
+        new = [line[0], speaker, *line[2:5]]
+        if cycle_poses:
+            new.append(names[i % len(names)])
+        lines.append(new)
+    target.mkdir(parents=True)
+    write_json(target / "script.json", {"lines": lines})
+    write_json(target / "metadata.json", meta)
+    return report([], "saved " + str(target.relative_to(ROOT)))
 
 
 def report(errors, ok_message):
@@ -321,7 +423,7 @@ def report(errors, ok_message):
 
 def import_draft(cfg, profile, name, draft_path):
     data = read_json(Path(draft_path))
-    errors = episode_errors(data, cfg["cast"], profile["format"])
+    errors = episode_errors(data, cfg["cast"], profile["format"], cast_poses(cfg["cast"]))
     if errors:
         return report(errors, "")
     if (EPISODES / safe_slug(name)).exists():
@@ -334,7 +436,7 @@ def validate_saved(cfg, profile, name):
     folder = EPISODES / safe_slug(name)
     data = {**read_json(folder / "metadata.json"), **read_json(folder / "script.json")}
     meta = read_json(folder / "metadata.json")
-    errors = episode_errors(data, cfg["cast"], profile["format"]) + metadata_errors(meta)
+    errors = episode_errors(data, cfg["cast"], profile["format"], cast_poses(cfg["cast"])) + metadata_errors(meta)
     return report(errors, str(folder.relative_to(ROOT)))
 
 
@@ -383,6 +485,7 @@ def channel(profile, activate):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", help="settings file instead of studio.local.json (e.g. studio.cast2.local.json)")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("plan", help="Ask the configured LLM for a validated script")
     p.add_argument("name")
@@ -398,12 +501,17 @@ def main():
     p.add_argument("metadata")
     p = sub.add_parser("render")
     p.add_argument("name")
+    p = sub.add_parser("recast", help="Copy an episode with every line given to one character")
+    p.add_argument("source")
+    p.add_argument("name")
+    p.add_argument("speaker")
+    p.add_argument("--cycle-poses", action="store_true", help="give line 1, 2, 3 ... the rig's poses in turn")
     sub.add_parser("ping", help="Send one tiny request to the configured LLM endpoint")
     p = sub.add_parser("channel", help="Show the channel profile; --activate copies its voice.md for the skills")
     p.add_argument("--activate", action="store_true")
     args = parser.parse_args()
     try:
-        cfg = load_config()
+        cfg = load_config(args.config)
         profile = load_profile(cfg)
         if args.command == "plan":
             if not 0 <= args.retries <= 5:
@@ -422,6 +530,8 @@ def main():
             return ping(cfg)
         elif args.command == "channel":
             return channel(profile, args.activate)
+        elif args.command == "recast":
+            return recast(cfg, args.source, args.name, args.speaker, args.cycle_poses)
         else:
             render(cfg, args.name)
     except (ValueError, KeyError, TypeError, OSError, urllib.error.URLError, subprocess.CalledProcessError) as e:
