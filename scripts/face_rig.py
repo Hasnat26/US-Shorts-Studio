@@ -18,8 +18,9 @@ patches (degrees), "mouth_offset" / "eyes_offset" nudge one patch in pose pixels
 the ground (fraction of its height), for a jump. "shake": true shakes the camera on that pose.
 "flap": ["flap-up", "flap-down"] makes a pose loop through other poses' PNGs (wing frames) for as
 long as the character holds it, "flap_fps" frames a second (default 6, three wing beats). build
-pins the head: every frame after the first gets its face anchor (place, size and tilt) by matching
-the first frame's own head, and the renderer lines each frame up on it, so the head stays put.
+pins the head: every frame gets its face anchor (place, size and tilt) by matching the flapping
+pose's own head, and the renderer lines each frame up on it, so the head stays put. Frames loop only
+while the character is not speaking; on its own lines it shows the still pose and talks.
 
 Patch placement (the renderer uses the same formula):
   centre = face_xy + R(rot) * (patch_centre - ref) * scale + offset;  size = patch_size * scale
@@ -403,33 +404,34 @@ def flap_frames(rig):
 
 
 def pin_flap_frames(cut, poses, parts, report):
-    """Give every flap frame after the first the face of the first frame's head, found by matching that head.
+    """Give every flap frame the face of the flapping pose's own head, found by matching that head.
 
-    Matching the frame's own painted head is far steadier than matching the face sheet in each frame.
-    Frames marked "manual" keep their numbers.
+    Matching the pose's painted head is far steadier than matching the face sheet in each frame, and
+    it keeps the head still when the character switches between flapping (idle) and the still pose
+    (speaking). Frames marked "manual" keep their numbers.
     """
     hw, hh = parts["head"]["w"], parts["head"]["h"]
     rx, ry = parts["ref"]
     for name, p in poses.items():
         frames = p.get("flap") or []
-        if len(frames) < 2 or frames[0] not in poses:
+        if len(frames) < 2:
             continue
-        first = poses[frames[0]]
+        first = p
         fx, fy, s = first["face"]
         ref_gray = _gray(Image.open(cut / first["file"]).convert("RGBA"))
         x0, y0 = max(0, round(fx - rx * s)), max(0, round(fy - ry * s))
         x1, y1 = min(ref_gray.shape[1], round(fx + (hw - rx) * s)), min(ref_gray.shape[0], round(fy + (hh - ry) * s))
         tpl = ref_gray[y0:y1, x0:x1]
         dx, dy = fx - (x0 + x1) / 2, fy - (y0 + y1) / 2  # face point relative to the template centre
-        for other in frames[1:]:
+        for other in frames:
             q = poses.get(other)
-            if q is None or q.get("manual") or other == frames[0]:
+            if q is None or q.get("manual") or other == name:
                 continue
             gray = _gray(Image.open(cut / q["file"]).convert("RGBA"))
             score, k, r, cx, cy = match(gray, tpl, np.linspace(0.94, 1.06, 7), (-4, -2, 0, 2, 4))
             q["face"] = [round(float(cx + dx * k), 1), round(float(cy + dy * k), 1), round(float(s * k), 3)]
             q["rot"] = round(float(first.get("rot", 0) - r), 1)  # PIL turns counter-clockwise, CSS clockwise
-            report.append(f"{other}: head pinned to {frames[0]}: moved ({q['face'][0] - fx:+.0f}, "
+            report.append(f"{other}: head pinned to {name}: moved ({q['face'][0] - fx:+.0f}, "
                           f"{q['face'][1] - fy:+.0f}) px, size x{k:.2f}, tilt {q['rot'] - first.get('rot', 0):+.0f}"
                           f" deg, match {score:.2f}" + ("  <- check this one" if score < 0.6 else ""))
 
@@ -546,8 +548,8 @@ def calibration(cut, rig):
 def _flap_check(cut, rig, name, tile_h):
     """One row: the flap frames laid over each other as the renderer lines them up. One sharp head = pinned."""
     from PIL import ImageDraw
-    frames = [rig["poses"][f] for f in rig["poses"][name]["flap"]]
-    first = frames[0]
+    first = rig["poses"][name]
+    frames = [first] + [rig["poses"][f] for f in first["flap"] if f != name]
     s0, rot0 = first["face"][2], first.get("rot", 0)
     size = 1400
     canvas = Image.new("RGBA", (size, size), (255, 255, 255, 255))

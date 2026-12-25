@@ -106,14 +106,15 @@ mouth closed), cut them like poses, and name them in `--flap`:
 ```
 
 `rig.json` then has `"flap": ["flap-up", "flap-down"]` on `flying`; the frames are stored as poses
-too, but a script cannot pick them. The renderer shows the frames in turn, 6 a second by default
-(three wing beats). Set `"flap_fps"` on the pose in `rig.json`, or on the character in the settings
+too, but a script cannot pick them. While the character is not speaking and holds that pose, the
+renderer shows the frames in turn, 6 a second by default (three wing beats). On the character's own
+lines it shows the still pose with the talking mouth, so the beak or mouth stays straight. Set `"flap_fps"` on the pose in `rig.json`, or on the character in the settings
 file, to change it.
 
-The head stays pinned. `build` takes the first frame's own painted head and finds it in every other
-frame, then stores that frame's face place, size and tilt; the renderer lines each frame up on it and
+The head stays pinned. `build` takes the flapping pose's own painted head (for example
+`flying.png`) and finds it in every frame, then stores that frame's face place, size and tilt; the renderer lines each frame up on it and
 turns a tilted frame back. The build prints how far each head moved, and `calibration.png` ends with
-a row that lays the frames over each other as the renderer will: one sharp head means it is pinned.
+a row that lays the pose and its frames over each other as the renderer will: one sharp head means it is pinned.
 If a head is still off, edit that frame's `face` / `rot` in `rig.json`, add `"manual": true`, and
 run `preview`.
 

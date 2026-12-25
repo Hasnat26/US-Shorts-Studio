@@ -77,7 +77,9 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
     const since = idle ? -1 : held.since;
     if (since >= 0 && c.rig.poses[pose]?.shake) jolt += shake(frame, since, 14, 9);
     const mouth = line ? ((line.vis?.[frame - line.from] ?? 'rest') as MouthShape) : null;
-    return <PosePuppet key={id} rig={c.rig} pose={pose} frame={flapFrame(c.rig, pose, frame, timeline.fps || 30, c.flap_fps)}
+    // wings flap only while the character listens; on its own lines it holds the still pose and talks
+    const shown = line ? pose : flapFrame(c.rig, pose, frame, timeline.fps || 30, c.flap_fps);
+    return <PosePuppet key={id} rig={c.rig} pose={pose} frame={shown}
       cx={c.cx} bottom={y} width={c.width}
       mouth={mouth} blink={blinkAt(frame, 95, i * 19) > 0.5}
       squash={since >= 0 ? pulse(frame, since, -0.06, 8) : 1} />;

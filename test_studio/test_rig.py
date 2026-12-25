@@ -189,9 +189,12 @@ class FlapBuildTests(unittest.TestCase):
             self.assertEqual(rig["poses"]["flying"]["flap"], ["flap-up", "flap-down"])
             self.assertEqual(face_rig.flap_frames(rig), {"flap-up", "flap-down"})
             self.assertAlmostEqual(rig["poses"]["flap-up"]["face"][1] - rig["poses"]["flap-down"]["face"][1], 100, delta=6)
-            up, down = rig["poses"]["flap-up"], rig["poses"]["flap-down"]
-            self.assertAlmostEqual(down["face"][2] / up["face"][2], 1, delta=0.03)  # pinned to flap-up's head
-            self.assertAlmostEqual(down.get("rot", 0), up.get("rot", 0), delta=2)
+            fly, up, down = rig["poses"]["flying"], rig["poses"]["flap-up"], rig["poses"]["flap-down"]
+            for q, head in ((up, (60, 160)), (down, (60, 60))):  # pinned to the flying pose's head at (60, 60)
+                self.assertAlmostEqual(q["face"][0] - fly["face"][0], head[0] - 60, delta=3)
+                self.assertAlmostEqual(q["face"][1] - fly["face"][1], head[1] - 60, delta=3)
+                self.assertAlmostEqual(q["face"][2] / fly["face"][2], 1, delta=0.03)
+                self.assertAlmostEqual(q.get("rot", 0), fly.get("rot", 0), delta=2)
             sheet = Image.open(cut / "calibration.png")
             self.assertGreater(sheet.height, 3 * 520)  # three pose rows plus the overlaid flap check
             # a rebuild without --flap keeps the loop
@@ -228,7 +231,7 @@ class FlapRigTests(unittest.TestCase):
 
     def test_cast_idle_default_and_flap_fps_checked(self):
         base = {"voice": "af_sky", "rig": {"file": "x.png"}, "cx": 1, "bottom": 2, "width": 3}
-        for extra, ok in (({"idle_default": True, "flap_fps": 4}, True), ({"idle_default": "yes"}, False),
+        for extra, ok in (({"idle_default": True, "flap_fps": 3}, True), ({"idle_default": "yes"}, False),
                           ({"flap_fps": 0}, False), ({"flap_fps": 60}, False)):
             with tempfile.TemporaryDirectory() as t:
                 path = Path(t) / "studio.json"
