@@ -1,5 +1,6 @@
 """Tests for the background library: per-line backgrounds in scripts, staging and the web rows."""
 import importlib.util
+import io
 import json
 from pathlib import Path
 import sys
@@ -74,6 +75,34 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(studio.episode_errors(data, CAST, poses=POSES, backgrounds=LIB), [])
         data["lines"][3].append("extra")
         self.assertIn("line 4 must be", " ".join(studio.episode_errors(data, CAST, poses=POSES, backgrounds=LIB)))
+
+    def test_place_given_as_pose_gets_a_clear_fix(self):
+        data = episode(LINES)
+        data["lines"][2] = data["lines"][2][:5] + ["riverbank"]  # pip has poses
+        data["lines"][3] = data["lines"][3][:5] + ["garden"]     # tito has none
+        msg = " ".join(studio.episode_errors(data, CAST, poses=POSES, backgrounds=LIB))
+        self.assertIn('line 3: "riverbank" is a place, not a pose; put it as the seventh item', msg)
+        self.assertIn('line 4: "garden" is a place, not a pose', msg)
+
+    def test_plan_prints_every_problem_and_gives_room_for_thinking(self):
+        cfg = {"cast": CAST, "backgrounds": LIB, "llm": {}}
+        bad = episode(LINES)
+        bad["lines"][0][1] = "ghost"
+        sizes = []
+
+        def fake_chat(llm, messages, max_tokens=1400):
+            sizes.append(max_tokens)
+            return json.dumps(bad), "m"
+
+        err = io.StringIO()
+        with mock.patch.object(studio, "chat", fake_chat), mock.patch.object(studio, "cast_poses", return_value=POSES), \
+                mock.patch("sys.stderr", err):
+            with self.assertRaises(ValueError):
+                studio.plan(cfg, "a walk", studio.load_profile({}), retries=1)
+        out = err.getvalue()
+        self.assertEqual(out.count('speaker "ghost" is not allowed'), 2)
+        self.assertIn("Attempt 2: 1 problem(s).", out)
+        self.assertEqual(sizes, [4096, 4096])
 
     def test_prompt_lists_backgrounds(self):
         prompt = studio.plan_prompt({"cast": CAST}, studio.load_profile({}), POSES, LIB)

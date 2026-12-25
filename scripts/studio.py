@@ -199,9 +199,15 @@ def episode_errors(data, cast, fmt=None, poses=None, backgrounds=None):
         ident, speaker, text, caption, pause = line[:5]
         if len(line) >= 6 and line[5] not in (None, ""):
             allowed = poses.get(speaker)
-            if not allowed:
+            if not allowed and line[5] in backgrounds and len(line) == 6:
+                errors.append(f"{where}: {json.dumps(line[5])} is a place, not a pose; put it as the seventh "
+                              "item and use null as the sixth.")
+            elif not allowed:
                 errors.append(f"{where}: {json.dumps(speaker)} has no poses; "
                               + ("use null as the sixth item." if len(line) == 7 else "drop the sixth item."))
+            elif line[5] in backgrounds and line[5] not in allowed:
+                errors.append(f"{where}: {json.dumps(line[5])} is a place, not a pose; put it as the seventh "
+                              "item and use null as the sixth.")
             elif line[5] not in allowed:
                 errors.append(f"{where}: pose {json.dumps(line[5])} is not one of: " + ", ".join(allowed) + ".")
         if len(line) == 7 and line[6] not in (None, ""):
@@ -345,7 +351,8 @@ def plan(cfg, topic, profile=None, retries=2):
                 {"role": "user", "content": topic}]
     problems = []
     for attempt in range(retries + 1):
-        content, _ = chat(cfg["llm"], messages)
+        # room for reasoning models, whose thinking counts against max_tokens and can cut the JSON short
+        content, _ = chat(cfg["llm"], messages, max_tokens=int(cfg["llm"].get("max_tokens", 4096)))
         try:
             data = extract_json(content)
             problems = episode_errors(data, cfg["cast"], profile["format"], poses, backgrounds)
@@ -353,7 +360,13 @@ def plan(cfg, topic, profile=None, retries=2):
             problems = ["Your reply was not one valid JSON object: " + str(e)]
         if not problems:
             return data
-        print(f"Attempt {attempt + 1}: {len(problems)} problem(s); asking the model to fix them.", file=sys.stderr)
+        last = attempt == retries
+        print(f"Attempt {attempt + 1}: {len(problems)} problem(s)"
+              + ("." if last else "; asking the model to fix them."), file=sys.stderr)
+        for problem in problems:
+            print("  - " + problem, file=sys.stderr)
+        if last:
+            break
         messages += [{"role": "assistant", "content": content},
                      {"role": "user", "content": "Fix these problems and return the whole corrected JSON object only:\n- "
                       + "\n- ".join(problems)}]
