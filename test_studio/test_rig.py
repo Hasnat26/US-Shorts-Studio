@@ -67,7 +67,10 @@ class SheetCutTests(unittest.TestCase):
         sheet(self.src, [(500, 150), (120, 150), (310, 150)])
         paths = sheet_cut.cut(self.src, self.dir / "out", ["a", "b", "c"], margin=6)
         self.assertEqual([p.name for p in paths], ["a.png", "b.png", "c.png"])
-        sizes = [Image.open(p).size for p in paths]
+        sizes = []
+        for p in paths:
+            with Image.open(p) as im:  # closed at once, so Windows can delete the temp folder
+                sizes.append(im.size)
         for w, h in sizes:
             self.assertAlmostEqual(w, 2 * 60 + 2 * 6 + 6, delta=8)
 
