@@ -1,26 +1,80 @@
 import React from 'react';
 import {AbsoluteFill, Audio, Img, staticFile, useCurrentFrame} from 'remotion';
 import {Captions} from '../components/Caption';
+import {PosePuppet} from '../components/PosePuppet';
 import {Puppet, type Rig} from '../components/Puppet';
 import {SafeZoneOverlay} from '../components/SafeZone';
+import {cameraAt, pulse, shake, type CameraKey} from '../lib/camera';
 import {blinkAt, bob} from '../lib/motion';
 import {episode, type Timeline} from '../lib/episode';
+import {poseAt, type MouthShape, type PoseRig} from '../lib/poseRig';
+
+type CastEntry = {rig: Rig | PoseRig; cx: number; bottom: number; width: number};
 
 export type StoryProps = {
   timeline: Timeline;
   background: string;
-  cast: Record<string, {rig: Rig; cx: number; bottom: number; width: number}>;
+  cast: Record<string, CastEntry>;
+  /** a quick push-in on the speaker at every line (default on) */
+  camera?: boolean;
 };
 
-export const Story: React.FC<StoryProps> = ({timeline, background, cast}) => {
+const isPoseRig = (r: Rig | PoseRig): r is PoseRig => (r as PoseRig).kind === 'poses';
+
+/** Rough scene point of a character's face, for the camera to frame. */
+const facePoint = (c: CastEntry) => {
+  if (!isPoseRig(c.rig)) return {x: c.cx, y: c.bottom - c.width * 0.8};
+  const base = c.rig.poses[c.rig.default_pose];
+  const k = c.width / base.w;
+  return {x: c.cx + (base.face[0] - base.w / 2) * k, y: c.bottom - (base.h - base.face[1]) * k};
+};
+
+const ZOOMS = [1.0, 1.14, 1.07];
+const MOVE = 9; // frames for each push
+
+/** One camera framing per line: wide, close, medium in turn, centred between the frame and the speaker. */
+const lineCamera = (timeline: Timeline, cast: Record<string, CastEntry>): CameraKey[] => {
+  const keys: CameraKey[] = [[0, 1, 540, 960]];
+  let prev: CameraKey = keys[0];
+  timeline.lines.forEach((l, i) => {
+    const c = cast[l.speaker];
+    if (!c || l.from <= prev[0]) return;
+    const z = ZOOMS[i % ZOOMS.length];
+    const f = facePoint(c);
+    const next: CameraKey = [l.from + MOVE, z, 540 + (f.x - 540) * 0.6, 960 + (f.y + 260 - 960) * 0.6];
+    keys.push([l.from, prev[1], prev[2], prev[3]], next);
+    prev = next;
+  });
+  return keys;
+};
+
+export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera = true}) => {
   const frame = useCurrentFrame();
   const ep = episode(timeline);
   const captions = timeline.lines.filter(l => l.caption).map(l => ({from: l.from, to: l.to, text: l.caption}));
+  // a pose change can ask for a little camera shake (rig.json: "shake": true)
+  let jolt = 0;
+  const actors = Object.entries(cast).map(([id, c], i) => {
+    const y = c.bottom + bob(frame, 2, 54, i * 13);
+    if (!isPoseRig(c.rig)) {
+      return <Puppet key={id} rig={c.rig} cx={c.cx} bottom={y} width={c.width}
+        blink={blinkAt(frame, 95, i * 19)} mouth={ep.mouthOf(id, frame)} />;
+    }
+    const {pose, since} = poseAt(timeline.lines, id, frame, c.rig.default_pose);
+    if (since >= 0 && c.rig.poses[pose]?.shake) jolt += shake(frame, since, 14, 9);
+    const line = timeline.lines.find(l => l.speaker === id && frame >= l.from && frame < l.to);
+    const mouth = line ? ((line.vis?.[frame - line.from] ?? 'rest') as MouthShape) : null;
+    return <PosePuppet key={id} rig={c.rig} pose={pose} cx={c.cx} bottom={y} width={c.width}
+      mouth={mouth} blink={blinkAt(frame, 95, i * 19) > 0.5}
+      squash={since >= 0 ? pulse(frame, since, -0.06, 8) : 1} />;
+  });
+  const cam = camera ? cameraAt(frame, lineCamera(timeline, cast)) : null;
+  const moves = [jolt ? `translate(${jolt}px, ${jolt * 0.6}px)` : '', cam ? cam.transform : ''].join(' ').trim();
   return <AbsoluteFill style={{backgroundColor: '#F7F1E1'}}>
-    <Img src={staticFile(background)} style={{width: '100%', height: '100%', objectFit: 'cover'}} />
-    {Object.entries(cast).map(([id, c], i) => <Puppet key={id} rig={c.rig}
-      cx={c.cx} bottom={c.bottom + bob(frame, 2, 54, i * 13)} width={c.width}
-      blink={blinkAt(frame, 95, i * 19)} mouth={ep.mouthOf(id, frame)} />)}
+    <AbsoluteFill style={moves ? {transformOrigin: '0 0', transform: moves} : undefined}>
+      <Img src={staticFile(background)} style={{width: '100%', height: '100%', objectFit: 'cover'}} />
+      {actors}
+    </AbsoluteFill>
     <Captions lines={captions} />
     {timeline.audio ? <Audio src={staticFile(timeline.audio)} /> : null}
     <SafeZoneOverlay />

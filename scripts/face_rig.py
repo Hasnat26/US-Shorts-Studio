@@ -1,0 +1,512 @@
+"""Pose-swap face rig: mouth and blink patches, per-pose face anchors, a calibration sheet.
+
+Starts from a folder of cut PNGs (see scripts/sheet_cut.py):
+  <pose>.png             one full-body PNG per pose (standing.png, waving.png, ...)
+  head-rest.png          the resting head from the face sheet (the reference head)
+  head-ah.png ... head-m.png   the same head with each mouth shape
+  head-blink.png         the head with both eyes closed (cut with --match-height head-rest.png)
+
+  python scripts/face_rig.py build CUT_DIR --poses standing,waving,sad [--default standing]
+      writes mouth-<shape>.png, eyes-closed.png, rig.json and calibration.png
+  python scripts/face_rig.py preview CUT_DIR
+      redraws calibration.png from rig.json after you edit an anchor by hand
+
+rig.json, per pose: "face": [x, y, scale] is where the reference head's face centre sits in
+that pose's PNG, and how big that head is there compared with head-rest.png. "rot" tilts the
+patches (degrees), "mouth_offset" / "eyes_offset" nudge one patch in pose pixels, and
+"manual": true keeps build from overwriting that pose's numbers. "lift" raises the pose off
+the ground (fraction of its height), for a jump. "shake": true shakes the camera on that pose.
+
+Patch placement (the renderer uses the same formula):
+  centre = face_xy + R(rot) * (patch_centre - ref) * scale + offset;  size = patch_size * scale
+
+Image work needs numpy, Pillow and scipy. The validation and lip-sync helpers need neither.
+"""
+import argparse
+import json
+import math
+from pathlib import Path
+import re
+import sys
+
+SHAPES = ("rest", "ah", "ee", "oh", "oo", "m")
+NAME = re.compile(r"[a-z][a-z0-9_-]{0,31}\Z")
+FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\.png\Z")
+
+
+# ---------------------------------------------------------------- validation (no image libraries)
+
+def rig_errors(rig, base=None):
+    """Every problem in a rig.json, worded for a person. Empty list means valid."""
+    if not isinstance(rig, dict):
+        return ["rig.json must be a JSON object."]
+    errors = []
+
+    def num(v):
+        return type(v) in (int, float) and math.isfinite(v)
+
+    def box(key):
+        b = rig.get(key)
+        if not isinstance(b, dict) or not all(num(b.get(k)) for k in ("cx", "cy", "w", "h")):
+            errors.append(f"{key} needs numbers cx, cy, w, h.")
+            return None
+        if b["w"] <= 0 or b["h"] <= 0:
+            errors.append(f"{key}.w and {key}.h must be above 0.")
+        return b
+
+    def file_ok(f, where):
+        if not isinstance(f, str) or not FILE.fullmatch(f):
+            errors.append(f"{where}: file must be a plain .png file name in the rig folder.")
+        elif base is not None and not (Path(base) / f).is_file():
+            errors.append(f"{where}: {f} is missing from {base}.")
+
+    ref = rig.get("ref")
+    if not (isinstance(ref, list) and len(ref) == 2 and all(num(v) for v in ref)):
+        errors.append("ref must be [x, y].")
+    mouth = box("mouth")
+    if mouth is not None:
+        files = mouth.get("files")
+        if not isinstance(files, dict) or set(files) != set(SHAPES):
+            errors.append("mouth.files must name one PNG for each of: " + ", ".join(SHAPES) + ".")
+        else:
+            for k, f in files.items():
+                file_ok(f, f"mouth.files.{k}")
+    eyes = box("eyes")
+    if eyes is not None:
+        file_ok(eyes.get("file"), "eyes.file")
+    poses = rig.get("poses")
+    if not isinstance(poses, dict) or not 1 <= len(poses) <= 24:
+        return errors + ["poses must be an object with 1 to 24 poses."]
+    for name, p in poses.items():
+        where = f"pose {name}"
+        if not NAME.fullmatch(name):
+            errors.append(f"{where}: name must be lowercase letters, digits, - or _.")
+        if not isinstance(p, dict):
+            errors.append(f"{where} must be an object.")
+            continue
+        file_ok(p.get("file"), where)
+        if not (num(p.get("w")) and num(p.get("h")) and p["w"] > 0 and p["h"] > 0):
+            errors.append(f"{where}: w and h must be the PNG's size in pixels.")
+        face = p.get("face")
+        if not (isinstance(face, list) and len(face) == 3 and all(num(v) for v in face) and face[2] > 0):
+            errors.append(f"{where}: face must be [x, y, scale] with scale above 0.")
+        for key in ("mouth_offset", "eyes_offset"):
+            v = p.get(key, [0, 0])
+            if not (isinstance(v, list) and len(v) == 2 and all(num(x) for x in v)):
+                errors.append(f"{where}: {key} must be [dx, dy].")
+        if not num(p.get("rot", 0)) or abs(p.get("rot", 0)) > 45:
+            errors.append(f"{where}: rot must be a number of degrees from -45 to 45.")
+        if not num(p.get("lift", 0)) or not 0 <= p.get("lift", 0) <= 1:
+            errors.append(f"{where}: lift must be 0 to 1.")
+        for key in ("manual", "shake"):
+            if key in p and not isinstance(p[key], bool):
+                errors.append(f"{where}: {key} must be true or false.")
+    if rig.get("default_pose") not in poses:
+        errors.append("default_pose must be one of the poses: " + ", ".join(poses) + ".")
+    return errors
+
+
+def load_rig(path):
+    path = Path(path)
+    rig = json.loads(path.read_text(encoding="utf-8-sig"))
+    errors = rig_errors(rig, path.parent)
+    if errors:
+        raise ValueError(f"{path}: " + " ".join(errors))
+    return rig
+
+
+def patch_place(pose, patch, ref, kind):
+    """Centre (x, y), size (w, h) and rotation of a patch on a pose PNG, in pose pixels."""
+    fx, fy, s = pose["face"]
+    rot = math.radians(pose.get("rot", 0))
+    dx, dy = (patch["cx"] - ref[0]) * s, (patch["cy"] - ref[1]) * s
+    ox, oy = pose.get(f"{kind}_offset", [0, 0])
+    x = fx + dx * math.cos(rot) - dy * math.sin(rot) + ox
+    y = fy + dx * math.sin(rot) + dy * math.cos(rot) + oy
+    return x, y, patch["w"] * s, patch["h"] * s, pose.get("rot", 0)
+
+
+# ---------------------------------------------------------------- lip sync (no image libraries)
+
+def _letter_shape(ch):
+    if ch in "mbp":
+        return "m"
+    if ch == "a":
+        return "ah"
+    if ch in "eiy":
+        return "ee"
+    if ch == "o":
+        return "oh"
+    if ch in "uwq":
+        return "oo"
+    return None
+
+
+def visemes(text, env, quiet=0.1, hold=2):
+    """One mouth shape per frame of a voiced line: rest, ah, ee, oh, oo or m.
+
+    Loudness (env, 0..1 per frame) decides open or closed; the letters of the text, spread
+    evenly over the loud frames, decide which open shape. Shapes are held for `hold` frames
+    so the mouth does not flicker.
+    """
+    letters = [c for c in text.lower() if c.isalpha()]
+    loud = [i for i, v in enumerate(env) if v >= quiet]
+    out = ["rest"] * len(env)
+    for k, i in enumerate(loud):
+        if not letters:
+            out[i] = "ah" if env[i] > 0.5 else "ee"
+            continue
+        j = min(len(letters) - 1, int(k * len(letters) / len(loud)))
+        shape = None
+        for d in (0, 1, -1, 2, -2):  # nearest letter that has a shape of its own
+            if 0 <= j + d < len(letters):
+                shape = _letter_shape(letters[j + d])
+                if shape:
+                    break
+        if shape is None or (shape == "m" and env[i] > 0.6):
+            shape = "ah" if env[i] > 0.6 else "ee"
+        if letters[j] == "o" and j + 1 < len(letters) and letters[j + 1] == "o":
+            shape = "oo"
+        out[i] = shape
+    i = 0
+    while i < len(out):  # hold each open shape at least `hold` frames so the mouth does not flicker
+        j = i
+        while j < len(out) and out[j] == out[i]:
+            j += 1
+        if out[i] != "rest" and j - i < hold:
+            for k in range(j, min(i + hold, len(out))):
+                out[k] = out[i]
+            j = min(i + hold, len(out))
+        i = j
+    return out
+
+
+# ---------------------------------------------------------------- image work
+
+def _libs():
+    global np, Image, ndimage, fftconvolve
+    import numpy as np  # noqa: F811
+    from PIL import Image  # noqa: F811
+    from scipy import ndimage  # noqa: F811
+    from scipy.signal import fftconvolve  # noqa: F811
+
+
+BG = (250, 244, 231)
+
+
+def _gray(img, bg=BG):
+    """Luminance of an RGBA image laid on a plain background, as float32."""
+    flat = Image.new("RGBA", img.size, bg + (255,))
+    flat.alpha_composite(img)
+    return np.asarray(flat.convert("L"), dtype=np.float32)
+
+
+def ncc(image, tpl):
+    """Normalised cross-correlation of tpl at every position inside image (valid positions)."""
+    t = tpl - tpl.mean()
+    tn = np.sqrt((t ** 2).sum()) + 1e-6
+    num = fftconvolve(image, t[::-1, ::-1], mode="valid")
+    k = np.ones(tpl.shape, np.float32)
+    s1 = fftconvolve(image, k, mode="valid")
+    s2 = fftconvolve(image ** 2, k, mode="valid")
+    var = s2 - s1 ** 2 / tpl.size
+    flat = var < tpl.size * 4.0  # (almost) one flat colour under the template: no match there
+    out = num / (np.sqrt(np.maximum(var, 1e-6)) * tn)
+    out[flat] = -1
+    return out
+
+
+def _resize(arr, k):
+    im = Image.fromarray(arr.astype(np.float32), "F")
+    return np.asarray(im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.BILINEAR))
+
+
+def _rotate(arr, deg, fill):
+    im = Image.fromarray(arr.astype(np.float32), "F")
+    return np.asarray(im.rotate(deg, resample=Image.BILINEAR, fillcolor=fill))
+
+
+def match(image, tpl, scales, rots=(0,), fill=None):
+    """Best (score, scale, rot, cx, cy) of tpl inside image; cx, cy is the template centre."""
+    fill = float(np.median(image)) if fill is None else fill
+    best = (-2, 1, 0, 0, 0)
+    for s in scales:
+        base = _resize(tpl, s)
+        if base.shape[0] >= image.shape[0] or base.shape[1] >= image.shape[1] or min(base.shape) < 8:
+            continue
+        for r in rots:
+            t = _rotate(base, r, fill) if r else base
+            m = ncc(image, t)
+            y, x = np.unravel_index(int(np.argmax(m)), m.shape)
+            if m[y, x] > best[0]:
+                best = (float(m[y, x]), s, r, x + t.shape[1] / 2, y + t.shape[0] / 2)
+    return best
+
+
+def find_face(pose_gray, face_tpl, rots=(-12, -6, 0, 6, 12)):
+    """Where (and how big, how tilted) the reference face sits in a pose. Coarse, then fine."""
+    k = min(1.0, 64 / face_tpl.shape[0])
+    small_img, small_tpl = _resize(pose_gray, k), _resize(face_tpl, k)
+    coarse = match(small_img, small_tpl, np.geomspace(0.45, 2.4, 30))
+    s0 = coarse[1]
+    fine = match(pose_gray, face_tpl, s0 * np.linspace(0.92, 1.08, 9), rots)
+    score, s, r, cx, cy = fine
+    # PIL rotates counter-clockwise for positive degrees; screen rotation (CSS) is clockwise
+    return {"score": float(score), "x": float(cx), "y": float(cy), "scale": float(s), "rot": -float(r)}
+
+
+def _shift_to(img_rgba, ref_gray, search_scales=(1.0,), use_alpha=False):
+    """Scale and shift img so it lines up with the reference head; returns an RGBA array in ref coords."""
+    h, w = ref_gray.shape
+    if use_alpha:
+        target = ref_gray
+        source = np.asarray(img_rgba.getchannel("A"), np.float32)
+    else:
+        target, source = ref_gray, _gray(img_rgba)
+    cy0, cx0 = int(h * 0.15), int(w * 0.15)
+    tpl = target[cy0:h - cy0, cx0:w - cx0]
+    pad = int(max(h, w) * 0.25)
+    fill = 0.0 if use_alpha else float(np.median(source))
+    best = (-2, 1, 0, 0)
+    for s in search_scales:
+        src = np.pad(_resize(source, s), pad, constant_values=fill)
+        m = ncc(src, tpl)
+        y, x = np.unravel_index(int(np.argmax(m)), m.shape)
+        if m[y, x] > best[0]:
+            best = (float(m[y, x]), s, x - pad - cx0, y - pad - cy0)
+    _, s, ox, oy = best
+    im = img_rgba.resize((max(1, round(img_rgba.width * s)), max(1, round(img_rgba.height * s))), Image.LANCZOS)
+    canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    canvas.paste(im, (int(round(-ox)), int(round(-oy))), im)
+    return canvas
+
+
+def _box_from(mask, pad_x, pad_y, w, h):
+    ys, xs = np.nonzero(mask)
+    if len(ys) == 0:
+        return None
+    x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+    bw, bh = (x1 - x0) * (1 + pad_x), (y1 - y0) * (1 + pad_y)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    return {"cx": round(float(cx), 1), "cy": round(float(cy), 1),
+            "w": round(float(min(bw, w)), 1), "h": round(float(min(bh, h)), 1)}
+
+
+def feather_patch(img, box, inner=0.55):
+    """Cut box out of img with an oval alpha that fades from `inner` to the box edge."""
+    x0, y0 = box["cx"] - box["w"] / 2, box["cy"] - box["h"] / 2
+    crop = img.crop((round(x0), round(y0), round(x0 + box["w"]), round(y0 + box["h"])))
+    a = np.asarray(crop, np.float32).copy()
+    hh, ww = a.shape[:2]
+    yy, xx = np.mgrid[0:hh, 0:ww]
+    r = np.sqrt(((xx + 0.5 - ww / 2) / (ww / 2)) ** 2 + ((yy + 0.5 - hh / 2) / (hh / 2)) ** 2)
+    fade = np.clip((1 - r) / (1 - inner), 0, 1)
+    fade = fade * fade * (3 - 2 * fade)
+    a[..., 3] = a[..., 3] * fade
+    return Image.fromarray(a.round().astype(np.uint8), "RGBA")
+
+
+def face_parts(cut):
+    """Mouth and eye patch boxes and images from the face-sheet heads. Returns (parts, images)."""
+    _libs()
+    cut = Path(cut)
+    rest = Image.open(cut / "head-rest.png").convert("RGBA")
+    ref_gray = _gray(rest)
+    h, w = ref_gray.shape
+    heads = {"rest": rest}
+    for s in SHAPES[1:]:
+        heads[s] = _shift_to(Image.open(cut / f"head-{s}.png").convert("RGBA"), ref_gray)
+    stack = np.stack([_gray(heads[s]) for s in SHAPES])
+    spread = stack.std(axis=0)
+    window = np.zeros_like(spread, dtype=bool)
+    window[int(h * 0.45):int(h * 0.95), int(w * 0.3):int(w * 0.7)] = True
+    moving = ndimage.binary_closing((spread > 28) & window, iterations=4)
+    lab, n = ndimage.label(moving)
+    if n:  # the mouth is the biggest moving part; whiskers and the nose move a little too
+        moving = lab == (int(np.argmax(ndimage.sum(moving, lab, np.arange(1, n + 1)))) + 1)
+    mouth = _box_from(moving, 1.0, 0.75, w, h)
+    if mouth is None:
+        raise ValueError("Could not find the mouth: the mouth heads look identical to head-rest.png.")
+    # eyes: the two darkest blobs above the mouth
+    inside = ndimage.binary_erosion(np.asarray(rest.getchannel("A")) > 128, iterations=max(2, int(w * 0.05)))
+    dark = (ref_gray < 95) & inside  # away from the head's own outline
+    dark[int(mouth["cy"] - mouth["h"] * 0.3):] = False
+    dark[:, :int(w * 0.18)] = False
+    dark[:, int(w * 0.82):] = False
+    lab, n = ndimage.label(dark)
+    if n < 2:
+        raise ValueError("Could not find two dark eyes on head-rest.png.")
+    areas = ndimage.sum(dark, lab, np.arange(1, n + 1))
+    two = np.argsort(areas)[-2:] + 1
+    eyes = _box_from(np.isin(lab, two), 0.55, 2.2, w, h)
+    blink_src = Image.open(cut / "head-blink.png").convert("RGBA")
+    blink = _shift_to(blink_src, np.asarray(rest.getchannel("A"), np.float32),
+                      np.linspace(0.9, 1.1, 11), use_alpha=True)
+    images = {f"mouth-{s}.png": feather_patch(heads[s], mouth, inner=0.62) for s in SHAPES}
+    images["eyes-closed.png"] = feather_patch(blink, eyes, inner=0.6)
+    # face centre: between the eyes and the mouth; the template used to find the face in a pose
+    top = eyes["cy"] - eyes["h"] * 0.5
+    bottom = mouth["cy"] + mouth["h"] * 0.5
+    fx0 = eyes["cx"] - eyes["w"] * 0.62
+    fx1 = eyes["cx"] + eyes["w"] * 0.62
+    ref = [round(float((fx0 + fx1) / 2), 1), round(float((top + bottom) / 2), 1)]
+    mouth["files"] = {s: f"mouth-{s}.png" for s in SHAPES}
+    eyes["file"] = "eyes-closed.png"
+    parts = {"head": {"w": int(w), "h": int(h)}, "ref": ref, "face_box": [round(float(fx0)), round(float(top)),
+             round(float(fx1)), round(float(bottom))], "mouth": mouth, "eyes": eyes}
+    return parts, images, ref_gray
+
+
+def eye_offset(pose_gray, ref_gray, parts, pose):
+    """Fine-tune where the eyes sit: match the open eyes of head-rest.png near the expected spot."""
+    e = parts["eyes"]
+    x0, y0 = int(e["cx"] - e["w"] * 0.4), int(e["cy"] - e["h"] * 0.35)
+    tpl = ref_gray[max(0, y0):int(e["cy"] + e["h"] * 0.35), max(0, x0):int(e["cx"] + e["w"] * 0.4)]
+    x, y, w, h, rot = patch_place(pose, e, parts["ref"], "eyes")
+    s = pose["face"][2]
+    t = _resize(tpl, s)
+    if rot:
+        t = _rotate(t, -rot, float(np.median(t)))
+    win = int(max(w, h) * 0.3)
+    left, top = int(x - t.shape[1] / 2 - win), int(y - t.shape[0] / 2 - win)
+    region = pose_gray[max(0, top):top + t.shape[0] + 2 * win, max(0, left):left + t.shape[1] + 2 * win]
+    if region.shape[0] <= t.shape[0] or region.shape[1] <= t.shape[1]:
+        return [0, 0]
+    m = ncc(region, t)
+    yy, xx = np.unravel_index(int(np.argmax(m)), m.shape)
+    if m[yy, xx] < 0.3:
+        return [0, 0]
+    cx = max(0, left) + xx + t.shape[1] / 2
+    cy = max(0, top) + yy + t.shape[0] / 2
+    return [round(float(cx - x), 1), round(float(cy - y), 1)]
+
+
+def build(cut, pose_names, default=None, lift=None, shake=()):
+    cut = Path(cut)
+    parts, images, ref_gray = face_parts(cut)
+    for name, img in images.items():
+        img.save(cut / name)
+    x0, y0, x1, y1 = parts["face_box"]
+    tpl = ref_gray[max(0, y0):y1, max(0, x0):x1]
+    rig_path = cut / "rig.json"
+    old = json.loads(rig_path.read_text(encoding="utf-8-sig")) if rig_path.is_file() else {}
+    poses = {}
+    report = []
+    for name in pose_names:
+        if not NAME.fullmatch(name):
+            raise ValueError(f"Invalid pose name {name!r}.")
+        img = Image.open(cut / f"{name}.png").convert("RGBA")
+        prev = old.get("poses", {}).get(name, {})
+        if prev.get("manual"):
+            poses[name] = {**prev, "file": f"{name}.png", "w": img.width, "h": img.height}
+            report.append(f"{name}: kept your manual anchor")
+            continue
+        f = find_face(_gray(img), tpl)
+        p = {"file": f"{name}.png", "w": img.width, "h": img.height,
+             "face": [round(f["x"], 1), round(f["y"], 1), round(f["scale"], 3)], "rot": round(f["rot"], 1)}
+        p["eyes_offset"] = eye_offset(_gray(img), ref_gray, parts, p)
+        for key in ("mouth_offset", "eyes_offset", "lift", "shake"):
+            if key in prev:
+                p[key] = prev[key]
+        if lift and name in lift:
+            p["lift"] = lift[name]
+        if name in shake:
+            p["shake"] = True
+        poses[name] = p
+        report.append(f"{name}: face at ({p['face'][0]:.0f}, {p['face'][1]:.0f}) scale {p['face'][2]:.2f} "
+                      f"tilt {p['rot']:.0f} match {f['score']:.2f}" + ("  <- check this one" if f["score"] < 0.3 else ""))
+    rig = {"version": 1, "default_pose": default or pose_names[0], "head": parts["head"], "ref": parts["ref"],
+           "mouth": parts["mouth"], "eyes": parts["eyes"], "poses": poses}
+    errors = rig_errors(rig, cut)
+    if errors:
+        raise ValueError(" ".join(errors))
+    rig_path.write_text(json.dumps(rig, indent=2) + "\n", encoding="utf-8")
+    calibration(cut, rig).save(cut / "calibration.png")
+    return report
+
+
+def _overlay(img, patch, place):
+    x, y, w, h, rot = place
+    p = patch.resize((max(1, round(w)), max(1, round(h))), Image.LANCZOS)
+    if rot:
+        p = p.rotate(-rot, resample=Image.BICUBIC, expand=True)
+    img.alpha_composite(p, (int(round(x - p.width / 2)), int(round(y - p.height / 2))))
+
+
+def calibration(cut, rig):
+    """Each pose three ways: as drawn, talking ('ah') with eyes closed, and a crosshair on the face."""
+    _libs()
+    from PIL import ImageDraw
+    cut = Path(cut)
+    tile_h = 520
+    mouth_ah = Image.open(cut / rig["mouth"]["files"]["ah"]).convert("RGBA")
+    eyes = Image.open(cut / rig["eyes"]["file"]).convert("RGBA")
+    rows = []
+    for name, p in rig["poses"].items():
+        base = Image.open(cut / p["file"]).convert("RGBA")
+        talk = base.copy()
+        _overlay(talk, mouth_ah, patch_place(p, rig["mouth"], rig["ref"], "mouth"))
+        _overlay(talk, eyes, patch_place(p, rig["eyes"], rig["ref"], "eyes"))
+        cross = talk.copy()
+        d = ImageDraw.Draw(cross)
+        fx, fy, s = p["face"]
+        for kind in ("mouth", "eyes"):
+            x, y, w, h, _ = patch_place(p, rig[kind], rig["ref"], kind)
+            d.rectangle((x - w / 2, y - h / 2, x + w / 2, y + h / 2), outline=(220, 40, 40, 255), width=2)
+        d.line((fx - 30, fy, fx + 30, fy), fill=(0, 120, 255, 255), width=2)
+        d.line((fx, fy - 30, fx, fy + 30), fill=(0, 120, 255, 255), width=2)
+        tiles = []
+        for im in (base, talk, cross):
+            t = Image.new("RGBA", im.size, (40, 70, 45, 255))
+            t.alpha_composite(im)
+            k = tile_h / t.height
+            tiles.append(t.convert("RGB").resize((max(1, round(t.width * k)), tile_h), Image.LANCZOS))
+        row = Image.new("RGB", (sum(t.width + 12 for t in tiles) + 160, tile_h + 12), (255, 255, 255))
+        ImageDraw.Draw(row).text((8, 8), name, fill=(0, 0, 0))
+        x = 160
+        for t in tiles:
+            row.paste(t, (x, 6))
+            x += t.width + 12
+        rows.append(row)
+    sheet = Image.new("RGB", (max(r.width for r in rows), sum(r.height for r in rows)), (255, 255, 255))
+    y = 0
+    for r in rows:
+        sheet.paste(r, (0, y))
+        y += r.height
+    return sheet
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Build or check a pose-swap face rig from cut PNGs.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("build")
+    b.add_argument("cut_dir")
+    b.add_argument("--poses", required=True, help="comma-separated pose names (their PNGs must be in cut_dir)")
+    b.add_argument("--default")
+    b.add_argument("--lift", default="", help="raise poses off the ground, e.g. jumping=0.06 (fraction of height)")
+    b.add_argument("--shake", default="", help="comma-separated poses that shake the camera, e.g. surprised")
+    pv = sub.add_parser("preview")
+    pv.add_argument("cut_dir")
+    a = ap.parse_args(argv)
+    try:
+        if a.cmd == "build":
+            names = [n.strip() for n in a.poses.split(",") if n.strip()]
+            lift = {}
+            for item in filter(None, (x.strip() for x in a.lift.split(","))):
+                pose, _, value = item.partition("=")
+                lift[pose.strip()] = float(value)
+            shake = [x.strip() for x in a.shake.split(",") if x.strip()]
+            for line in build(a.cut_dir, names, a.default, lift, shake):
+                print(line)
+        else:
+            rig = load_rig(Path(a.cut_dir) / "rig.json")
+            calibration(a.cut_dir, rig).save(Path(a.cut_dir) / "calibration.png")
+        print("wrote", Path(a.cut_dir) / "rig.json", "and", Path(a.cut_dir) / "calibration.png")
+    except (ValueError, OSError, KeyError) as e:
+        print("face_rig stopped:", e, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

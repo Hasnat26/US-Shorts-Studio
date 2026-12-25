@@ -76,7 +76,7 @@ def main(scene: str):
     ep = scene_dir.name
     script = json.loads((scene_dir / "script.json").read_text(encoding="utf-8"))
     clips, t, items = [], START_S, []
-    for lid, who, text, caption, pause in script["lines"]:
+    for lid, who, text, caption, pause, *_ in script["lines"]:  # optional 6th item: pose
         a = render(text, who)
         start_f = round(t * FPS)
         dur_f = int(np.ceil(len(a) / RATE * FPS))

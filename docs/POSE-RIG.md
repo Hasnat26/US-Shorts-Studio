@@ -1,0 +1,101 @@
+# Pose-swap characters
+
+A pose-swap character is a set of painted full-body PNGs, one per pose, plus small patches cut from a
+face sheet: six mouth shapes and one pair of closed eyes. While a character speaks, the mouth patch
+changes every frame with the voice; every few seconds the closed-eye patch blinks. Each script line
+can name a pose, and the character pops into it when the line starts. The images are drawn as they
+are, with no blur or watercolour filter on top, so the art stays crisp.
+
+Your own art stays private: `assets/`, `src/private/` and `public/*` are git-ignored and the
+pre-commit guard blocks `assets/characters/`. Only the code and this example are in the repository.
+
+## What to draw
+
+| Sheet | What is on it | Cut into |
+|---|---|---|
+| Pose sheet(s) | the character full body, one figure per pose, on plain light paper | `standing.png`, `waving.png`, ... |
+| Face sheet | the head only, same size, one per mouth shape: rest, ah, ee, oh, oo, m | `head-rest.png` ... `head-m.png` |
+| Blink head | the head with both eyes closed (any size) | `head-blink.png` |
+
+Poses should keep a closed or quiet mouth: the mouth patches only cover it while the character talks.
+
+## Steps
+
+Install the image tools once into the voice venv:
+
+```powershell
+.\.venv-voice\Scripts\python.exe -m pip install -r requirements-art.txt
+```
+
+1. Cut each sheet. Figures are found automatically in reading order (top row first, left to right).
+   Give one name per figure; `-` skips one. `--check` writes a sheet that shows every cut on light,
+   dark and checkerboard backgrounds.
+
+   ```powershell
+   $py = ".\.venv-voice\Scripts\python.exe"
+   $art = "assets\characters\poses\hero"
+   & $py scripts\sheet_cut.py $art\pose-sheet.jpg $art\cut --names standing,waving,-,-,sad,- --check
+   & $py scripts\sheet_cut.py $art\face-sheet.jpg $art\cut --names head-rest,head-ah,head-ee,head-oh,head-oo,head-m --check
+   & $py scripts\sheet_cut.py $art\blink.jpg $art\cut --names head-blink --match-height $art\cut\head-rest.png
+   ```
+
+   If a sheet is split wrongly, try `--grid ROWSxCOLS`. If light fur is eaten at the edges, lower
+   `--tol` (default 8) or raise `--seal` (default 3).
+
+2. Build the rig. This cuts the mouth and eye patches, finds the face in every pose and writes
+   `rig.json` and `calibration.png`.
+
+   ```powershell
+   & $py scripts\face_rig.py build $art\cut --poses standing,waving,sad --lift jumping=0.07 --shake surprised
+   ```
+
+3. Check `calibration.png`. Each pose is shown three ways: as drawn, talking with eyes closed, and with
+   red boxes where the patches go. If a patch sits off the face, edit that pose in `rig.json`:
+   `face` is `[x, y, scale]` (move x/y in pose pixels, scale makes the patches bigger), `rot` tilts
+   them, `mouth_offset` / `eyes_offset` move one patch only. Add `"manual": true` so the next build
+   keeps your numbers, then redraw the sheet:
+
+   ```powershell
+   & $py scripts\face_rig.py preview $art\cut
+   ```
+
+4. Point the cast at the rig (see `config/studio.pose-rig.example.json`):
+
+   ```json
+   "hero": {"voice": "af_sky", "speed": 1.1, "pitch": 2, "cx": 540, "bottom": 1560, "width": 520,
+            "rig": {"pose_rig": "assets/characters/poses/hero/cut/rig.json"}}
+   ```
+
+   `width` is the on-screen width of the default pose. Other poses are scaled so the head stays the
+   same size and lined up on the face. `studio.py render` copies the PNGs into `public/cast/<id>/`.
+
+## Poses in a script
+
+A script line may have a sixth item, the pose:
+
+```json
+["hook", "hero", "Look at this apple!", "Look at this *apple*!", 0.4, "pointing"]
+```
+
+Without one, the speaker goes back to the default pose. `validate` and `import` reject a pose the rig
+does not have, and `plan` tells the model which poses exist. To try a rig on an existing episode:
+
+```powershell
+& $py scripts\studio.py --config studio.hero.local.json recast old-episode hero-test hero --cycle-poses
+```
+
+`--config` reads another settings file (any `studio.*.local.json` is git-ignored), so the demo cast in
+`studio.local.json` stays as it is.
+
+## How the face moves
+
+- **Mouth:** while a line plays, the loudness of each frame decides open or closed, and the letters of
+  the line, spread over the loud frames, pick ah, ee, oh, oo or m. Each shape holds at least two frames.
+  Between lines the pose's own painted mouth shows.
+- **Blink:** the closed-eye patch, about every three seconds.
+- **Pose change:** a short stretch (pop) at the feet; a pose with `"shake": true` also shakes the camera.
+- **Camera:** each line eases to a new framing on the speaker (wide, close, medium in turn).
+- **Idle:** a gentle up-and-down bob.
+
+Patch placement, used by both `face_rig.py` and `src/lib/poseRig.ts`:
+`centre = face_xy + R(rot) * (patch_centre - ref) * scale + offset`, `size = patch_size * scale`.
