@@ -6,8 +6,12 @@ changes every frame with the voice; every few seconds the closed-eye patch blink
 can name a pose, and the character pops into it when the line starts. The images are drawn as they
 are, with no blur or watercolour filter on top, so the art stays crisp.
 
-Your own art stays private: `assets/`, `src/private/` and `public/*` are git-ignored and the
-pre-commit guard blocks `assets/characters/`. Only the code and this example are in the repository.
+Real, public art to learn from: the [Pip's Sunny Forest characters](../characters/) (CC BY 4.0). Pip's
+pose sheets, cut PNGs and finished `rig.json` are in `characters/pip/`, and a cast entry can point
+straight at `characters/pip/cut/rig.json`.
+
+Your own art can stay private: `assets/`, `src/private/` and `public/*` are git-ignored and the
+pre-commit guard blocks `assets/characters/`.
 
 ## What to draw
 

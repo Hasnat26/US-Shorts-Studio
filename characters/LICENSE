@@ -1,0 +1,20 @@
+Pip's Sunny Forest characters
+Copyright (c) 2026 Md. Abul Hasnat
+
+Everything in this characters/ folder (the character art, pose and face sheets,
+cut-out PNGs, rig.json files and CHARACTER_BIBLE.md) is licensed under the
+Creative Commons Attribution 4.0 International License (CC BY 4.0).
+
+To view a copy of this license, visit
+https://creativecommons.org/licenses/by/4.0/
+The full legal code is at https://creativecommons.org/licenses/by/4.0/legalcode
+(scripts/publish-characters.ps1 saves a copy of it here as LEGALCODE.txt).
+
+You may share and adapt this material for any purpose, even commercially, as
+long as you give appropriate credit, provide a link to the license and indicate
+if changes were made. See README.md in this folder for the credit line.
+
+This license covers only the contents of this folder. The code in the rest of
+this repository is under the MIT License (see ../LICENSE). The YouTube channel
+name and channel logo are not licensed here, apart from naming them in the
+credit line.

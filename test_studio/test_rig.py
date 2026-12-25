@@ -240,8 +240,9 @@ class StudioPoseTests(unittest.TestCase):
         self.assertIn("not one of", " ".join(studio.episode_errors(self.data, {"hero": {}}, poses=self.poses)))
         self.assertIn("has no poses", " ".join(studio.episode_errors(self.data, {"hero": {}})))
 
-    def test_pose_rig_path_must_stay_in_private_folders(self):
+    def test_pose_rig_path_must_stay_in_art_folders(self):
         self.assertTrue(str(studio.pose_rig_path("assets/characters/x/cut/rig.json")).endswith("rig.json"))
+        self.assertTrue(str(studio.pose_rig_path("characters/pip/cut/rig.json")).endswith("rig.json"))
         for bad in ("../rig.json", "config/rigs/rig.json", "assets/x/other.json", 5):
             with self.assertRaises(ValueError):
                 studio.pose_rig_path(bad)

@@ -53,13 +53,13 @@ def load_config(path=None):
 
 
 def pose_rig_path(rel):
-    """A pose rig.json must sit in the private art folders inside the repository."""
+    """A pose rig.json must sit in an art folder inside the repository (public characters/ or private assets/, src/private/)."""
     if not isinstance(rel, str):
         raise ValueError("pose_rig must be a path such as assets/characters/poses/NAME/cut/rig.json.")
     path = (ROOT / rel).resolve()
-    allowed = [(ROOT / d).resolve() for d in ("assets", "src/private")]
+    allowed = [(ROOT / d).resolve() for d in ("characters", "assets", "src/private")]
     if path.name != "rig.json" or not any(path.is_relative_to(a) for a in allowed):
-        raise ValueError("pose_rig must be a rig.json under assets/ or src/private/.")
+        raise ValueError("pose_rig must be a rig.json under characters/, assets/ or src/private/.")
     return path
 
 
