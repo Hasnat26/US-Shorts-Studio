@@ -46,7 +46,7 @@ flowchart TD
 | Component | File | Status |
 |---|---|---|
 | Planner, validator, CLI | `scripts/studio.py` | Existing. Now reads a channel profile, lists every problem in a draft, retries the model with those problems, and has `import`, `validate`, `meta`, `ping` and `channel` commands. |
-| Voice and lip-sync timeline | `scripts/make_episode_audio.py`, `scripts/studio_voices.py` | Existing. Accepts the optional sixth item (pose) on a script line. |
+| Voice and lip-sync timeline | `scripts/make_episode_audio.py`, `scripts/studio_voices.py` | Existing. Accepts the optional sixth item (pose) and seventh item (background) on a script line. |
 | Renderer | `src/studio/Story.tsx`, `src/components/*`, `src/lib/*` | Existing. `Story` now also draws pose-swap characters and eases the camera to the speaker at each line. |
 | Private upload | `scripts/youtube_private_upload.py` | Existing. Now takes the made-for-kids flag and category from the channel profile, sends `tags` and refuses metadata that fails `metadata_errors`. Still private-only and needs `--confirm-upload`. |
 | Sheet cutter | `scripts/sheet_cut.py` | New. Cuts a sheet of painted figures on plain paper into transparent PNGs; keeps near-paper fills inside the ink outline. |
@@ -76,7 +76,7 @@ flowchart TD
 | `studio.local.json` (ignored) | You | Everything in `scripts/` | `llm`, `channel_profile`, `background`, `cast`, `youtube.channel_id`. Example: `config/studio.freellmapi.example.json`. |
 | `<profile dir>/profile.json` | You | `studio.py`, upload | `id`, `audience`, `language`, `made_for_kids` (required, true or false), `category_id`, `format`, `story_rules`. `format` may only be stricter than the hard limits: 16 lines, 180 characters spoken, 45 characters per caption, 3 s pause. |
 | `<profile dir>/voice.md` | You | Copied to `~/.claude/youtube/voice.md` by `studio.py channel --activate` | The vendored `voice-template.md` layout. |
-| `src/private/drafts/NAME.json` (ignored) | `studio-episode` or you | `studio.py import` | `{"title", "description", "lines": [[id, speaker, spoken text, caption, pause_seconds], ...]}`. |
+| `src/private/drafts/NAME.json` (ignored) | `studio-episode` or you | `studio.py import` | `{"title", "description", "lines": [[id, speaker, spoken text, caption, pause_seconds, pose?, background?], ...]}`. |
 | `src/private/episodes/studio-NAME/script.json` | `plan` or `import` | `render`, voice script | `{"lines": [...]}`. |
 | `src/private/episodes/studio-NAME/metadata.json` | `plan`/`import`, then `meta` | upload | `title`, `description`, optional `tags` (15 at most, 500 characters in total), optional `thumbnail` (`text` at most 3 words, `idea`). No other keys. |
 | `timeline.json`, `props.json`, `voices.json` | `render` | Remotion | Unchanged. |

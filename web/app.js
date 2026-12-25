@@ -114,6 +114,18 @@ function lineRow(line, n) {
   speaker.addEventListener("change", fillPoses);
   fillPoses();
 
+  // where the line takes place; empty = stay where the line before was
+  const bgs = info.backgrounds || [];
+  const background = el("select", { className: "background", "aria-label": "Place (background)",
+    title: "Background from this line on" });
+  background.append(el("option", { value: "", text: "same place" }));
+  for (const b of bgs) background.append(el("option", { value: b, text: b }));
+  if (line.background && !bgs.includes(line.background)) {
+    background.append(el("option", { value: line.background, text: line.background + " (missing)" }));
+  }
+  background.value = line.background || "";
+  background.classList.toggle("hidden", !bgs.length && !line.background);
+
   const text = el("textarea", { className: "text", rows: "2", maxlength: String(fmt.max_line_chars), "aria-label": "Spoken words" });
   text.value = line.text || "";
   const caption = el("input", { className: "caption", maxlength: String(fmt.max_caption_chars),
@@ -132,7 +144,7 @@ function lineRow(line, n) {
   row.dataset.id = line.id || "";
   const remove = el("button", { className: "small", text: "Remove", onclick: () => { row.remove(); renumber(); } });
   row.append(
-    el("div", { className: "line-head" }, [el("strong", { className: "num", text: String(n) }), speaker, pose,
+    el("div", { className: "line-head" }, [el("strong", { className: "num", text: String(n) }), speaker, pose, background,
       el("label", { className: "pause-label", text: "pause s " }, [pause]), remove]),
     text, caption, count,
   );
@@ -140,7 +152,12 @@ function lineRow(line, n) {
 }
 
 function renumber() {
-  [...$("lines").children].forEach((row, i) => { row.querySelector(".num").textContent = String(i + 1); });
+  [...$("lines").children].forEach((row, i) => {
+    row.querySelector(".num").textContent = String(i + 1);
+    // the first line has no line before it: "same place" means the settings file's background
+    const keep = row.querySelector(".background option[value='']");
+    keep.textContent = i === 0 ? "start place (" + (info.default_background || "default") + ")" : "same place";
+  });
 }
 
 function collectRows() {
@@ -154,6 +171,8 @@ function collectRows() {
     };
     const pose = row.querySelector(".pose").value;
     if (pose) r.pose = pose;
+    const background = row.querySelector(".background").value;
+    if (background) r.background = background;
     return r;
   });
 }
@@ -167,6 +186,7 @@ function fillEpisode(ep) {
   $("title").value = ep.title;
   $("description").value = ep.description;
   $("lines").replaceChildren(...ep.lines.map((l, i) => lineRow(l, i + 1)));
+  renumber();
 }
 
 function showEpisode(ep) {
@@ -187,6 +207,7 @@ async function saveLines(approve) {
 
 $("add-line").addEventListener("click", () => {
   $("lines").append(lineRow({ speaker: info.cast[0].id, text: "", caption: "", pause: 0.5 }, $("lines").children.length + 1));
+  renumber();
 });
 
 $("save").addEventListener("click", async () => {

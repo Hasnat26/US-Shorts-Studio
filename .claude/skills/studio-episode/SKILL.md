@@ -33,6 +33,11 @@ Run every command from the repository root.
 }
 ```
 
+   A line may add a sixth item, the speaker's pose, and a seventh, the place it moves to (a name in
+   `assets/backgrounds/`, or the `backgrounds` list in `studio.local.json`). Use `null` as the sixth
+   item when a line changes place but not pose. Lines without a place stay where the line before was.
+   See docs/BACKGROUNDS.md.
+
 5. Run `PY scripts/studio.py import <episode-name> src/private/drafts/<episode-name>.json`.
 6. If it prints `INVALID`, fix ONLY the listed problems in the draft file and run step 5 again.
    Stop after 3 failed tries and show the user the last problems.

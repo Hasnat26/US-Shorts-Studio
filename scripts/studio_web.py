@@ -87,6 +87,7 @@ class StudioApp:
         self.cfg = studio.load_config(config_path)
         self.profile = studio.load_profile(self.cfg)
         self.poses = studio.cast_poses(self.cfg["cast"])
+        self.backgrounds = studio.list_backgrounds(self.cfg)
         web = self.cfg.get("web") if isinstance(self.cfg.get("web"), dict) else {}
         self.output_dir = output_dir or web.get("output_dir") or ""
         self.render_runner = render_runner or self.run_render
@@ -98,6 +99,7 @@ class StudioApp:
 
     def info(self):
         return {"cast": [{"id": k, "poses": self.poses.get(k, [])} for k in self.cfg["cast"]],
+                "backgrounds": self.backgrounds, "default_background": self.cfg.get("background", ""),
                 "audience": self.profile["audience"], "language": self.profile["language"],
                 "format": self.profile["format"], "output_dir": self.output_dir,
                 "job": self.job.public() if self.job else None}
@@ -159,8 +161,10 @@ class StudioApp:
         rows = []
         for line in script.get("lines", []):
             row = {"id": line[0], "speaker": line[1], "text": line[2], "caption": line[3], "pause": line[4]}
-            if len(line) > 5:
+            if studio.line_pose(line):
                 row["pose"] = line[5]
+            if studio.line_background(line):
+                row["background"] = line[6]
             rows.append(row)
         return {"name": name, "title": meta.get("title", ""), "description": meta.get("description", ""),
                 "lines": rows, "approved": self.approved(name), "errors": self.errors(name),
@@ -205,6 +209,9 @@ class StudioApp:
             pose = row.get("pose")
             if pose and self.poses.get(row.get("speaker")):
                 line.append(pose)
+            background = row.get("background")
+            if background:  # an unknown name is kept so the validator can report it
+                line += [None] * (6 - len(line)) + [background]
             lines.append(line)
         return lines
 
@@ -236,7 +243,7 @@ class StudioApp:
         folder = self.folder(name)
         meta = studio.read_json(folder / "metadata.json") if (folder / "metadata.json").is_file() else {}
         data = {**meta, **studio.read_json(folder / "script.json")}
-        return studio.episode_errors(data, self.cfg["cast"], self.profile["format"], self.poses) \
+        return studio.episode_errors(data, self.cfg["cast"], self.profile["format"], self.poses, self.backgrounds) \
             + studio.metadata_errors(meta)
 
     def digest(self, name):

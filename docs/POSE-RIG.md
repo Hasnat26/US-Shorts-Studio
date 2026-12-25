@@ -88,6 +88,9 @@ does not have, and `plan` tells the model which poses exist. To try a rig on an 
 & $py scripts\studio.py --config studio.hero.local.json recast old-episode hero-test hero --cycle-poses
 ```
 
+A seventh item names the background the line switches to (see [Backgrounds per line](BACKGROUNDS.md));
+use `null` as the sixth item when such a line keeps the default pose.
+
 `--config` reads another settings file (any `studio.*.local.json` is git-ignored), so the demo cast in
 `studio.local.json` stays as it is.
 
