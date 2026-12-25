@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "default_pose": "standing",
+  "head": {
+    "w": 430,
+    "h": 316
+  },
+  "ref": [
+    217.5,
+    193.8
+  ],
+  "mouth": {
+    "cx": 218.0,
+    "cy": 223.5,
+    "w": 180.0,
+    "h": 99.8,
+    "files": {
+      "rest": "mouth-rest.png",
+      "ah": "mouth-ah.png",
+      "ee": "mouth-ee.png",
+      "oh": "mouth-oh.png",
+      "oo": "mouth-oo.png",
+      "m": "mouth-m.png"
+    }
+  },
+  "eyes": {
+    "cx": 217.5,
+    "cy": 159.0,
+    "w": 215.5,
+    "h": 89.6,
+    "file": "eyes-closed.png"
+  },
+  "poses": {
+    "standing": {
+      "file": "standing.png",
+      "w": 503,
+      "h": 725,
+      "face": [
+        254.0,
+        213.5,
+        1.177
+      ],
+      "rot": -0.0,
+      "eyes_offset": [
+        0.0,
+        2.5
+      ]
+    },
+    "waving": {
+      "file": "waving.png",
+      "w": 520,
+      "h": 721,
+      "face": [
+        265.0,
+        207.5,
+        1.177
+      ],
+      "rot": 12.0,
+      "eyes_offset": [
+        -0.5,
+        0.6
+      ]
+    },
+    "pointing": {
+      "file": "pointing.png",
+      "w": 709,
+      "h": 924,
+      "face": [
+        361.5,
+        268.0,
+        1.321
+      ],
+      "rot": -6.0,
+      "eyes_offset": [
+        0.8,
+        -0.8
+      ]
+    },
+    "surprised": {
+      "file": "surprised.png",
+      "w": 653,
+      "h": 925,
+      "face": [
+        326.0,
+        274.5,
+        1.543
+      ],
+      "rot": -0.0,
+      "eyes_offset": [
+        -0.5,
+        0.7
+      ],
+      "shake": true
+    },
+    "jumping": {
+      "file": "jumping.png",
+      "w": 797,
+      "h": 896,
+      "face": [
+        454.0,
+        252.5,
+        1.391
+      ],
+      "rot": -12.0,
+      "eyes_offset": [
+        -0.4,
+        0.8
+      ],
+      "lift": 0.07
+    },
+    "sad": {
+      "file": "sad.png",
+      "w": 476,
+      "h": 710,
+      "face": [
+        206.0,
+        240.5,
+        1.048
+      ],
+      "rot": -0.0,
+      "eyes_offset": [
+        -2.0,
+        -0.0
+      ]
+    }
+  }
+}
