@@ -32,7 +32,7 @@ flowchart TD
     MP4 --> PK
     SP --> MT["studio.py meta: validator, merges metadata.json"]
     MT -->|INVALID| SP
-    MT --> UP["youtube_private_upload.py --confirm-upload: private only"]
+    MT --> UP["youtube_upload.py: private by default"]
     PR["Channel profile: profile.json + voice.md"] -.-> PL
     PR -.-> IM
     PR -.-> UP
@@ -48,7 +48,7 @@ flowchart TD
 | Planner, validator, CLI | `scripts/studio.py` | Existing. Now reads a channel profile, lists every problem in a draft, retries the model with those problems, and has `import`, `validate`, `meta`, `ping` and `channel` commands. |
 | Voice and lip-sync timeline | `scripts/make_episode_audio.py`, `scripts/studio_voices.py` | Existing. Accepts the optional sixth item (pose) and seventh item (background) on a script line. |
 | Renderer | `src/studio/Story.tsx`, `src/components/*`, `src/lib/*` | Existing. `Story` now also draws pose-swap characters and eases the camera to the speaker at each line. |
-| Private upload | `scripts/youtube_private_upload.py` | Existing. Now takes the made-for-kids flag and category from the channel profile, sends `tags` and refuses metadata that fails `metadata_errors`. Still private-only and needs `--confirm-upload`. |
+| Private upload | `scripts/youtube_upload.py` | Existing. Now takes the made-for-kids flag and category from the channel profile, sends `tags` and refuses metadata that fails `metadata_errors`. Still private-only and needs `--confirm-upload`. |
 | Sheet cutter | `scripts/sheet_cut.py` | New. Cuts a sheet of painted figures on plain paper into transparent PNGs; keeps near-paper fills inside the ink outline. |
 | Pose-swap face rig | `scripts/face_rig.py`, `src/lib/poseRig.ts`, `src/components/PosePuppet.tsx` | New. Mouth and blink patches from a face sheet, face anchors per pose, a calibration sheet, lip-sync shapes. See [Pose-swap characters](POSE-RIG.md). |
 | Frame checks | `scripts/check_frames.py`, `scripts/contact_sheet.py` | Existing, unchanged. |

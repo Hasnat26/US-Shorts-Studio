@@ -72,14 +72,14 @@ The render writes `out/studio-red-apple.mp4`. With the example demo background, 
 
 ## Optional private YouTube upload
 
-1. Create a Google Cloud project, enable YouTube Data API v3, and create an OAuth Desktop app client. Configure the consent screen as required. Download its JSON to `.studio-secrets/client.json`. Do not commit or share it.
+1. Create a Google Cloud project, enable YouTube Data API v3, and create an OAuth Desktop app client. Configure the consent screen as required. Download its JSON to `.secrets/client_secret.json`. Do not commit or share it.
 2. Set `youtube.channel_id` in `studio.local.json` to the intended channel ID. Confirm it in YouTube Studio.
 3. Install the optional dependencies in the same environment.
 
 ```powershell
 .\.venv-voice\Scripts\python.exe -m pip install -r requirements-youtube.txt
 # Only after reviewing the MP4 and metadata:
-.\.venv-voice\Scripts\python.exe scripts/youtube_private_upload.py red-apple --confirm-upload
+.\.venv-voice\Scripts\python.exe scripts/youtube_upload.py red-apple --dry-run
 ```
 
 The browser opens for Google consent. The script checks the authenticated channel ID, uploads privately with the made-for-kids declaration, and saves a local receipt. Review in YouTube Studio and publish or schedule there. If an upload fails after starting, check Studio before retrying to avoid duplicates. No automatic public publishing is enabled.

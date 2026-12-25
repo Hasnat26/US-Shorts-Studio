@@ -37,4 +37,4 @@ Use `.venv-voice\Scripts\python.exe` on Windows, `python3` elsewhere. Call it `P
 - No `<` or `>` in the description. No tags that are not about the video.
 - For a made-for-kids channel: no "subscribe", "like" or "comment" asks.
 - Do not upload. Upload stays a manual, private step:
-  `PY scripts/youtube_private_upload.py <episode-name> --confirm-upload`.
+  `PY scripts/youtube_upload.py <episode-name> --dry-run` then without `--dry-run`.
