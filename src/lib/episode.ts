@@ -1,8 +1,9 @@
 /**
  * One voiced line from a timeline.json (written by scripts/make_episode_audio.py).
- * studio.py adds `pose` (from the script) and `vis` (one mouth shape per frame) for pose-swap characters.
+ * studio.py adds `pose` (from the script) and `vis` (one mouth shape per frame) for pose-swap characters,
+ * and `bg`, the public path of the line's background.
  */
-export type Line = {id: string; speaker: string; text: string; caption: string; from: number; to: number; env: number[]; pose?: string; vis?: string[]};
+export type Line = {id: string; speaker: string; text: string; caption: string; from: number; to: number; env: number[]; pose?: string; vis?: string[]; bg?: string};
 export type Timeline = {fps: number; durationInFrames: number; audio: string | null; lines: Line[]};
 
 /** Helpers over a timeline: find lines, drive mouths, build the caption list. */

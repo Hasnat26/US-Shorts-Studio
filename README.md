@@ -64,7 +64,9 @@ flowchart TD
     class L,Y optional
 ```
 
-See [Pipeline](docs/PIPELINE.md) for the exact path from story to a public Short, [Architecture](docs/ARCHITECTURE.md) for how the vendored YouTube skills, the two bridge skills, channel profiles and the studio core fit together, [Independent studio setup](docs/STUDIO-WORKFLOW.md) for Windows commands, private cast configuration, free API caveats and YouTube OAuth, and [Pose-swap characters](docs/POSE-RIG.md) for cutting your own pose and face sheets into a talking character. The default cast is a demo; before publishing, use your own characters or the CC BY 4.0 cast (with credit).
+To make a video from a browser page instead of the terminal (topic, review the lines, render, play), see [Studio web page](docs/STUDIO-WEB.md).
+
+See [Pipeline](docs/PIPELINE.md) for the exact path from story to a public Short, [Architecture](docs/ARCHITECTURE.md) for how the vendored YouTube skills, the two bridge skills, channel profiles and the studio core fit together, [Independent studio setup](docs/STUDIO-WORKFLOW.md) for Windows commands, private cast configuration, free API caveats and YouTube OAuth, and [Pose-swap characters](docs/POSE-RIG.md) for cutting your own pose and face sheets into a talking character, and [Backgrounds per line](docs/BACKGROUNDS.md) for moving a video between painted places. The default cast is a demo; before publishing, use your own characters or the CC BY 4.0 cast (with credit).
 
 ## What it does
 

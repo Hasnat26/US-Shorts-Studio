@@ -60,6 +60,8 @@ Keep original PNG cut-outs and backgrounds under `public/private/` (ignored by G
 
 ## Plan, review and render
 
+The same steps are available on a local page, with a desktop icon: see [Studio web page](STUDIO-WEB.md).
+
 ```powershell
 .\.venv-voice\Scripts\python.exe scripts/studio.py plan red-apple "A little fox learns to identify a red apple"
 # Review and edit src/private/episodes/studio-red-apple/script.json and metadata.json

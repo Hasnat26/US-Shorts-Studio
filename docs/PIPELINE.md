@@ -10,7 +10,6 @@ Labels used below:
 - **In repo**: the code or file is in this repository and the text matches it.
 - **Local only**: it exists on the owner's laptop and is not in Git. It was reported from that laptop
   and could not be checked from the repository.
-- **Unmerged**: the code is on a branch that is not in `main` yet (see [What is on main](#what-is-on-main)).
 
 ## Stages at a glance
 
@@ -165,13 +164,10 @@ pre-commit guard blocks `*.mp4`, and `out/` is git-ignored.
 | Pose-swap rigs, Pip's public rig, CC BY 4.0 cast art | `scripts/face_rig.py`, `characters/` | main (PR #3, #4) |
 | Channel profiles, bridge skills, vendored YouTube skills | `config/channels/`, `.claude/skills/` | main (PR #1, #2) |
 | Private-only API upload | `scripts/youtube_private_upload.py` | main, not used yet |
-| Local web page at `127.0.0.1:8765` | `scripts/studio_web.py`, `web/` | **unmerged**: draft PR #5, branch `claude/studio-web-ui-rxubtk` |
-| A background per script line (7th item) with crossfade; library in `assets/backgrounds/` | `src/components/Backdrop.tsx` | **unmerged**: PR #7, branch `claude/per-line-backgrounds-9zux4z` |
-| Wing-flap frames, `idle_default`, `flap_fps`; plan replies up to 4096 tokens | `scripts/studio.py`, `src/lib/poseRig.ts` | **unmerged**: same branch |
-
-The backgrounds branch already contains PR #5's commits. The trio video uses Mimi's flaps and the
-4096-token plan fix, so it was most likely rendered from that branch, not from `main` (inferred, not
-checked). To make this pipeline repeatable from `main`, PR #7 needs a merge.
+| Local web page at `127.0.0.1:8765` | `scripts/studio_web.py`, `web/` | main (PR #5, through PR #7) |
+| A background per script line (7th item) with a clean cut; library in `assets/backgrounds/` | `src/components/Backdrop.tsx` | main (PR #7) |
+| Wing-flap frames, `idle_default`, `flap_fps`; plan replies up to 4096 tokens | `scripts/studio.py`, `src/lib/poseRig.ts` | main (PR #7) |
+| One body height per character across poses, defringed cutouts, safe-area camera | `scripts/face_rig.py`, `src/studio/Story.tsx` | main (PR #9) |
 
 ## Known limits and workarounds
 
@@ -191,7 +187,6 @@ checked). To make this pipeline repeatable from `main`, PR #7 needs a merge.
   `.studio-secrets/client.json` and the real channel ID. `youtube_private_upload.py --confirm-upload`
   would then upload the full-size render (no 10 MB copy), check the channel ID and write a receipt.
   It uploads private only; publishing would stay a step in Studio.
-- Merge PR #7 (above), so `main` renders what the channel publishes.
 
 ## Upload log
 
