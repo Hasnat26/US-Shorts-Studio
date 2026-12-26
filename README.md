@@ -15,15 +15,24 @@
 
 </div>
 
----
-
 2D watercolour-style vertical Shorts (1080 × 1920): painted cut-out puppets with a face rig, a keyframed camera, big captions and a YouTube Shorts safe-zone overlay. Local tools only, with no paid APIs.
+
+---
 
 ## Demo
 
-![Demo: two placeholder characters, three falling stars, a moving camera and captions](docs/demo.gif)
+Clips rendered with this studio. Each shows one character taking their turn.
 
-*The demo uses plain placeholder shapes ("Blob" and "Bean"). Swap in your own painted cut-outs and rigs.*
+<table>
+<tr><th>Pip</th><th>Mimi</th><th>Tito</th></tr>
+<tr>
+<td><img src="docs/media/pip.gif" width="270" alt="Pip the bunny says: Look at my muddy hands"></td>
+<td><img src="docs/media/mimi.gif" width="270" alt="Mimi the chick says: Wash hands first"></td>
+<td><img src="docs/media/tito.gif" width="270" alt="Tito the turtle cheers: Sparkly clean hands"></td>
+</tr>
+</table>
+
+Published Shorts: [Wash Your Hands Before You Eat!](https://youtube.com/shorts/nTgex2bJYLs) · [How Do Plants Drink Water?](https://youtube.com/shorts/ROgVwkcjRnA)
 
 ## System architecture
 
@@ -89,7 +98,7 @@ See [Pipeline](docs/PIPELINE.md) for the exact path from story to a public Short
 
 ## How to run
 
-Requires Node 18+ and ffmpeg (ffmpeg is only needed for the GIF and frame checks).
+Requires Node 18+ and ffmpeg (ffmpeg is only needed for the frame checks).
 
 ```bash
 npm install
@@ -119,12 +128,6 @@ To run the checks (the image tests are skipped unless `requirements-art.txt` is 
 ```bash
 python -m unittest discover -s test_studio
 npm run typecheck
-```
-
-### Making the demo GIF
-
-```bash
-ffmpeg -i out/demo.mp4 -vf "fps=12,scale=270:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse" docs/demo.gif
 ```
 
 ## The Pip's Sunny Forest characters
