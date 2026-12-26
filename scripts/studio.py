@@ -14,6 +14,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import face_rig  # noqa: E402  (validation and lip-sync helpers; image libraries load only when needed)
+import story
 
 CONFIG = ROOT / "studio.local.json"
 EPISODES = ROOT / "src/private/episodes"
@@ -234,6 +235,8 @@ def episode_errors(data, cast, fmt=None, poses=None, backgrounds=None):
             errors.append(f"{where}: caption is {size} characters; it must be 1 to {fmt['max_caption_chars']}.")
         if type(pause) not in (int, float) or not 0 <= pause <= fmt["max_pause"]:
             errors.append(f"{where}: pause must be a number from 0 to {fmt['max_pause']}.")
+    if "shows" in data:
+        errors += story.shows_errors(data, cast)
     return errors
 
 
@@ -381,6 +384,11 @@ def plan_prompt(cfg, profile, poses=None, backgrounds=None):
         "Allowed speakers: " + ", ".join(cfg["cast"]) + ". "
         'Example item: ["hook", "' + next(iter(cfg["cast"])) + '", "Look up!", "Look *up*!", 0.5]'
         + pose_note
+        + '\nAlso return a key "shows": an object with one shot per line id, {"setting", "weather", "time", '
+          '"objects"}. setting is a place name; use at most 3 settings, and prefer the places listed above. '
+          f"weather is one of {', '.join(story.WEATHER)} and time one of {', '.join(story.TIMES)}; change them "
+          "only when the story does, and keep any storm gentle, never scary. objects names every object or "
+          "creature the line says is there (bird, ball, umbrella)."
     )
 
 
@@ -421,7 +429,7 @@ def plan(cfg, topic, profile=None, retries=2):
 def save_episode(name, data):
     folder = EPISODES / safe_slug(name)
     folder.mkdir(parents=True, exist_ok=False)
-    write_json(folder / "script.json", {"lines": data["lines"]})
+    write_json(folder / "script.json", {k: data[k] for k in ("lines", "shows") if k in data})
     write_json(folder / "metadata.json", {"title": data["title"], "description": data["description"]})
     return folder
 
@@ -438,6 +446,12 @@ def render(cfg, name):
     poses = cast_poses(cfg["cast"])
     library = list_backgrounds(cfg)
     validate_episode({**meta, **data}, cfg["cast"], poses=poses, backgrounds=library)
+    if "shows" not in data:
+        raise ValueError("No shot list: add \"shows\" to script.json before rendering (docs/STORY-FIRST.md).")
+    assets_lib = story.load_library()
+    absent = story.missing(data, cfg["cast"], assets_lib)
+    if absent:
+        raise ValueError("Missing art, so nothing was rendered: " + "; ".join(absent) + ".")
     out = ROOT / "out" / (slug + ".mp4")
     if out.exists():
         raise ValueError("Output already exists; choose a new episode name or move the old output.")
@@ -447,8 +461,8 @@ def render(cfg, name):
     if cfg["background"] == "demo/bg.png" and not (ROOT / "public/demo/bg.png").exists():
         run([npm, "run", "art"])
     rigs = {k: stage_rig(k, v["rig"]) if k in poses else v["rig"] for k, v in cfg["cast"].items()}
-    staged = stage_backgrounds(used_backgrounds(cfg, data["lines"], library))
-    default_bg = staged.get(cfg["background"], cfg["background"])
+    staged = stage_art(data["shows"], cfg["cast"], assets_lib)
+    default_bg = staged[story.background_for(data["shows"][data["lines"][0][0]], assets_lib)[0]["name"]]
     assets = [default_bg] + [r["file"] for k, r in rigs.items() if k not in poses]
     for asset in assets:
         p = (ROOT / "public" / asset).resolve()
@@ -460,7 +474,7 @@ def render(cfg, name):
     env = {**os.environ, "STUDIO_VOICES_FILE": str(voices)}
     run([sys.executable, "scripts/make_episode_audio.py", str(folder)], env)
     timeline = add_poses_and_mouths(read_json(folder / "timeline.json"), data["lines"], poses)
-    timeline = add_backgrounds(timeline, data["lines"], default_bg, staged)
+    timeline = story.add_shots(timeline, data["shows"], cfg["cast"], assets_lib, staged)
     props = {"timeline": timeline, "background": default_bg, "cast": {
         k: {"rig": rigs[k], **{x: v[x] for x in ("cx", "bottom", "width", "idle_default", "flap_fps") if x in v}}
         for k, v in cfg["cast"].items()
@@ -513,6 +527,25 @@ def add_poses_and_mouths(timeline, script_lines, poses):
                 item["pose"] = line_pose(line)
             item["vis"] = face_rig.visemes(item["text"], item["env"])
     return timeline
+
+
+def stage_art(shows, cast, library):
+    """Copy the paintings and props a shot list uses to public/ and return {library name: public path}."""
+    out = {}
+    assets = (ROOT / "assets").resolve()
+    for folder, entries, names in zip(("bg", "props"), (library["backgrounds"], library["props"]),
+                                      story.art_names(shows, cast, library)):
+        for entry in entries:
+            if entry["name"] not in names:
+                continue
+            src = (assets / entry["file"]).resolve()
+            if not src.is_relative_to(assets) or not src.is_file():
+                raise ValueError(f"The library lists {entry['name']!r} but assets/{entry['file']} is not there.")
+            dest = ROOT / "public" / folder
+            dest.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dest / src.name)
+            out[entry["name"]] = f"{folder}/{src.name}"
+    return out
 
 
 def used_backgrounds(cfg, script_lines, library):
@@ -569,7 +602,7 @@ def recast(cfg, src, name, speaker, cycle_poses=False):
             new += [None] * (6 - len(new)) + [line_background(line)]
         lines.append(new)
     target.mkdir(parents=True)
-    write_json(target / "script.json", {"lines": lines})
+    write_json(target / "script.json", {**data, "lines": lines})
     write_json(target / "metadata.json", meta)
     return report([], "saved " + str(target.relative_to(ROOT)))
 
@@ -619,6 +652,27 @@ def merge_metadata(name, meta_path):
         return report(errors, "")
     write_json(target, merged)
     return report([], "updated " + str(target.relative_to(ROOT)))
+
+
+def shots(cfg, name):
+    """Print the story, its shot list and the asset table, for approval before any art is made."""
+    folder = EPISODES / safe_slug(name)
+    meta, data = read_json(folder / "metadata.json"), read_json(folder / "script.json")
+    if "shows" not in data:
+        raise ValueError("No shot list in this episode yet (docs/STORY-FIRST.md).")
+    errors = story.shows_errors(data, cfg["cast"])
+    if errors:
+        return report(errors, "")
+    print(meta["title"])
+    for n, line in enumerate(data["lines"], 1):
+        shot = data["shows"][line[0]]
+        print(f"{n}. {line[1]}: {line[2]}")
+        print(f"   {shot['setting']}, {shot['weather']}, {shot['time']}; "
+              + (", ".join(shot.get("objects", [])) or "no objects"))
+    print("\nstatus   kind               item (lines)")
+    for r in story.asset_table(data, cfg["cast"]):
+        print(f"{r['status']:8} {r['kind']:18} {r['item']} ({', '.join(map(str, r['lines']))})")
+    return 0
 
 
 def ping(cfg):
@@ -671,6 +725,8 @@ def main():
     p.add_argument("name")
     p.add_argument("speaker")
     p.add_argument("--cycle-poses", action="store_true", help="give line 1, 2, 3 ... the rig's poses in turn")
+    p = sub.add_parser("shots", help="Show an episode's story, shot list and asset table (reuse/variant/new)")
+    p.add_argument("name")
     sub.add_parser("ping", help="Send one tiny request to the configured LLM endpoint")
     p = sub.add_parser("channel", help="Show the channel profile; --activate copies its voice.md for the skills")
     p.add_argument("--activate", action="store_true")
@@ -691,6 +747,8 @@ def main():
             return validate_saved(cfg, profile, args.name)
         elif args.command == "meta":
             return merge_metadata(args.name, args.metadata)
+        elif args.command == "shots":
+            return shots(cfg, args.name)
         elif args.command == "ping":
             return ping(cfg)
         elif args.command == "channel":
