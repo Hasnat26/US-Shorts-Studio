@@ -54,8 +54,7 @@ def rig_errors(rig, base=None):
     def num(v):
         return type(v) in (int, float) and math.isfinite(v)
 
-    def box(key):
-        b = rig.get(key)
+    def box(b, key):
         if not isinstance(b, dict) or not all(num(b.get(k)) for k in ("cx", "cy", "w", "h")):
             errors.append(f"{key} needs numbers cx, cy, w, h.")
             return None
@@ -72,15 +71,27 @@ def rig_errors(rig, base=None):
     ref = rig.get("ref")
     if not (isinstance(ref, list) and len(ref) == 2 and all(num(v) for v in ref)):
         errors.append("ref must be [x, y].")
-    mouth = box("mouth")
-    if mouth is not None:
-        files = mouth.get("files")
+    def mouth_set(b, where):
+        files = b.get("files")
         if not isinstance(files, dict) or set(files) != set(SHAPES):
-            errors.append("mouth.files must name one PNG for each of: " + ", ".join(SHAPES) + ".")
+            errors.append(f"{where}.files must name one PNG for each of: " + ", ".join(SHAPES) + ".")
         else:
             for k, f in files.items():
-                file_ok(f, f"mouth.files.{k}")
-    eyes = box("eyes")
+                file_ok(f, f"{where}.files.{k}")
+
+    mouth = box(rig.get("mouth"), "mouth")
+    if mouth is not None:
+        mouth_set(mouth, "mouth")
+    moods = rig.get("mouths", {})
+    if not isinstance(moods, dict):
+        errors.append("mouths must be an object of mood name to mouth set.")
+        moods = {}
+    for mood, b in moods.items():
+        if box(b, f"mouths.{mood}") is not None:
+            mouth_set(b, f"mouths.{mood}")
+    if "perch" in rig and box(rig["perch"], "perch") is not None:
+        file_ok(rig["perch"].get("file"), "perch.file")
+    eyes = box(rig.get("eyes"), "eyes")
     if eyes is not None:
         file_ok(eyes.get("file"), "eyes.file")
     poses = rig.get("poses")
@@ -94,6 +105,8 @@ def rig_errors(rig, base=None):
             errors.append(f"{where} must be an object.")
             continue
         file_ok(p.get("file"), where)
+        if "mouth" in p and p["mouth"] not in (rig.get("mouths") or {}):
+            errors.append(f"{where}: mouth set {p['mouth']} is not in mouths.")
         if not (num(p.get("w")) and num(p.get("h")) and p["w"] > 0 and p["h"] > 0):
             errors.append(f"{where}: w and h must be the PNG's size in pixels.")
         face = p.get("face")
@@ -340,7 +353,7 @@ def feather_patch(img, box, inner=0.55):
     return Image.fromarray(a.round().astype(np.uint8), "RGBA")
 
 
-def face_parts(cut):
+def face_parts(cut, old=None):
     """Mouth and eye patch boxes and images from the face-sheet heads. Returns (parts, images)."""
     _libs()
     cut = Path(cut)
@@ -350,17 +363,7 @@ def face_parts(cut):
     heads = {"rest": rest}
     for s in SHAPES[1:]:
         heads[s] = _shift_to(Image.open(cut / f"head-{s}.png").convert("RGBA"), ref_gray)
-    stack = np.stack([_gray(heads[s]) for s in SHAPES])
-    spread = stack.std(axis=0)
-    window = np.zeros_like(spread, dtype=bool)
-    window[int(h * 0.45):int(h * 0.95), int(w * 0.3):int(w * 0.7)] = True
-    moving = ndimage.binary_closing((spread > 28) & window, iterations=4)
-    lab, n = ndimage.label(moving)
-    if n:  # the mouth is the biggest moving part; whiskers and the nose move a little too
-        moving = lab == (int(np.argmax(ndimage.sum(moving, lab, np.arange(1, n + 1)))) + 1)
-    mouth = _box_from(moving, 1.0, 0.75, w, h)
-    if mouth is None:
-        raise ValueError("Could not find the mouth: the mouth heads look identical to head-rest.png.")
+    mouth = _by_hand(old) or _mouth_box(heads, w, h, "the mouth heads and head-rest.png")
     # eyes: the two darkest blobs above the mouth
     inside = ndimage.binary_erosion(np.asarray(rest.getchannel("A")) > 128, iterations=max(2, int(w * 0.05)))
     dark = (ref_gray < 95) & inside  # away from the head's own outline
@@ -389,6 +392,38 @@ def face_parts(cut):
     parts = {"head": {"w": int(w), "h": int(h)}, "ref": ref, "face_box": [round(float(fx0)), round(float(top)),
              round(float(fx1)), round(float(bottom))], "mouth": mouth, "eyes": eyes}
     return parts, images, ref_gray
+
+
+def _by_hand(box):
+    """A mouth box marked "manual" in rig.json is used as it is."""
+    return {k: box[k] for k in ("cx", "cy", "w", "h", "manual")} if box and box.get("manual") else None
+
+
+def mood_mouth(cut, mood, ref_gray, old=None):
+    """The mouth set cut from head-<mood>-<shape>.png, in the resting head's coordinates."""
+    cut = Path(cut)
+    h, w = ref_gray.shape
+    heads = {s: _shift_to(Image.open(cut / f"head-{mood}-{s}.png").convert("RGBA"), ref_gray,
+                          np.linspace(0.9, 1.1, 11)) for s in SHAPES}
+    box = _by_hand(old) or _mouth_box(heads, w, h, f"head-{mood}-*.png")
+    images = {f"mouth-{mood}-{s}.png": feather_patch(heads[s], box, inner=0.62) for s in SHAPES}
+    box["files"] = {s: f"mouth-{mood}-{s}.png" for s in SHAPES}
+    return box, images
+
+
+def _mouth_box(heads, w, h, what):
+    """Where the mouth is: the biggest part of the lower face that differs between the shapes."""
+    spread = np.stack([_gray(heads[s]) for s in SHAPES]).std(axis=0)
+    window = np.zeros_like(spread, dtype=bool)
+    window[int(h * 0.45):int(h * 0.95), int(w * 0.3):int(w * 0.7)] = True
+    moving = ndimage.binary_closing((spread > 28) & window, iterations=4)
+    lab, n = ndimage.label(moving)
+    if n:  # the mouth is the biggest moving part; whiskers and the nose move a little too
+        moving = lab == (int(np.argmax(ndimage.sum(moving, lab, np.arange(1, n + 1)))) + 1)
+    box = _box_from(moving, 1.0, 0.75, w, h)
+    if box is None:
+        raise ValueError(f"Could not find the mouth: {what} look identical.")
+    return box
 
 
 def eye_offset(pose_gray, ref_gray, parts, pose):
@@ -474,18 +509,20 @@ def pin_flap_frames(cut, poses, parts, report):
                           + ("  <- check this one" if score < 0.6 else ""))
 
 
-def build(cut, pose_names, default=None, lift=None, shake=(), flap=None):
-    """flap = {"flying": ["flap-up", "flap-down"]}: the frames are found like poses and looped on that pose."""
+def build(cut, pose_names, default=None, lift=None, shake=(), flap=None, moods=None):
+    """flap = {"flying": ["flap-up", "flap-down"]}: the frames are found like poses and looped on that pose.
+    moods = {"sad": ["sad"]}: those poses talk with the mouths cut from head-sad-<shape>.png.
+    """
     cut = Path(cut)
     flap = flap or {}
     pose_names = list(pose_names) + [x for frames in flap.values() for x in frames if x not in pose_names]
-    parts, images, ref_gray = face_parts(cut)
+    rig_path = cut / "rig.json"
+    old = json.loads(rig_path.read_text(encoding="utf-8-sig")) if rig_path.is_file() else {}
+    parts, images, ref_gray = face_parts(cut, old.get("mouth"))
     for name, img in images.items():
         img.save(cut / name)
     x0, y0, x1, y1 = parts["face_box"]
     tpl = ref_gray[max(0, y0):y1, max(0, x0):x1]
-    rig_path = cut / "rig.json"
-    old = json.loads(rig_path.read_text(encoding="utf-8-sig")) if rig_path.is_file() else {}
     poses = {}
     report = []
     default = default or pose_names[0]
@@ -531,6 +568,15 @@ def build(cut, pose_names, default=None, lift=None, shake=(), flap=None):
             q["eyes_offset"] = eye_offset(_gray(Image.open(cut / q["file"]).convert("RGBA")), ref_gray, parts, q)
     rig = {"version": 1, "default_pose": default, "head": parts["head"], "ref": parts["ref"],
            "mouth": parts["mouth"], "eyes": parts["eyes"], "poses": poses}
+    for mood, names in (moods or {}).items():
+        box, mood_images = mood_mouth(cut, mood, ref_gray, old.get("mouths", {}).get(mood))
+        for f, img in mood_images.items():
+            img.save(cut / f)
+        rig.setdefault("mouths", {})[mood] = box
+        for n in names:
+            poses[n]["mouth"] = mood
+    if "perch" in old:  # placed by hand
+        rig["perch"] = old["perch"]
     errors = rig_errors(rig, cut)
     if errors:
         raise ValueError(" ".join(errors))
@@ -553,13 +599,13 @@ def calibration(cut, rig):
     from PIL import ImageDraw
     cut = Path(cut)
     tile_h = 520
-    mouth_ah = Image.open(cut / rig["mouth"]["files"]["ah"]).convert("RGBA")
     eyes = Image.open(cut / rig["eyes"]["file"]).convert("RGBA")
     rows = []
     for name, p in rig["poses"].items():
         base = Image.open(cut / p["file"]).convert("RGBA")
         talk = base.copy()
-        _overlay(talk, mouth_ah, patch_place(p, rig["mouth"], rig["ref"], "mouth"))
+        box = rig["mouths"][p["mouth"]] if p.get("mouth") else rig["mouth"]
+        _overlay(talk, Image.open(cut / box["files"]["ah"]).convert("RGBA"), patch_place(p, box, rig["ref"], "mouth"))
         _overlay(talk, eyes, patch_place(p, rig["eyes"], rig["ref"], "eyes"))
         cross = talk.copy()
         d = ImageDraw.Draw(cross)
@@ -639,6 +685,8 @@ def main(argv=None):
     b.add_argument("--shake", default="", help="comma-separated poses that shake the camera, e.g. surprised")
     b.add_argument("--flap", action="append", default=[],
                    help="loop wing frames on a pose, e.g. flying=flap-up,flap-down (repeat for more poses)")
+    b.add_argument("--mood", action="append", default=[],
+                   help="poses that talk with head-<mood>-*.png mouths, e.g. sad=sad,crying (repeat for more moods)")
     pv = sub.add_parser("preview")
     pv.add_argument("cut_dir")
     a = ap.parse_args(argv)
@@ -656,7 +704,13 @@ def main(argv=None):
                 flap[pose.strip()] = [x.strip() for x in frames.split(",") if x.strip()]
                 if pose.strip() not in names:
                     raise ValueError(f"--flap {pose.strip()}: that pose is not in --poses.")
-            for line in build(a.cut_dir, names, a.default, lift, shake, flap):
+            moods = {}
+            for item in a.mood:
+                mood, _, poses_ = item.partition("=")
+                moods[mood.strip()] = [x.strip() for x in poses_.split(",") if x.strip()]
+                if not NAME.fullmatch(mood.strip()) or not set(moods[mood.strip()]) <= set(names):
+                    raise ValueError(f"--mood {item}: give a mood name and poses that are in --poses.")
+            for line in build(a.cut_dir, names, a.default, lift, shake, flap, moods):
                 print(line)
         else:
             rig = load_rig(Path(a.cut_dir) / "rig.json")

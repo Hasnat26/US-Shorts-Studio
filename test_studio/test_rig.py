@@ -248,6 +248,70 @@ class FlapRigTests(unittest.TestCase):
         self.assertIn("not in --poses", "".join(c.args[0] for c in err.write.call_args_list))
 
 
+@unittest.skipUnless(HAVE_IMAGE, "numpy, Pillow and scipy are needed")
+class MoodMouthAndPerchTests(unittest.TestCase):
+    def cut_folder(self, t):
+        cut = Path(t)
+        for s in face_rig.SHAPES:
+            draw_head(s).save(cut / f"head-{s}.png")
+            # the sad set: the same head, each mouth one shape "along", so its patches differ
+            draw_head("m" if s == "rest" else s).save(cut / f"head-sad-{s}.png")
+        draw_head(eyes_open=False).save(cut / "head-blink.png")
+        for name in ("stand", "sad"):
+            pose = Image.new("RGBA", (420, 600), (0, 0, 0, 0))
+            ImageDraw.Draw(pose).rectangle((120, 250, 300, 560), fill=(90, 120, 200, 255))
+            pose.alpha_composite(draw_head("rest"), (60, 30))
+            pose.save(cut / f"{name}.png")
+        return cut
+
+    def test_mood_pose_gets_its_own_mouths_and_perch_survives_a_rebuild(self):
+        with tempfile.TemporaryDirectory() as t:
+            cut = self.cut_folder(t)
+            face_rig.build(cut, ["stand", "sad"], moods={"sad": ["sad"]})
+            rig = json.loads((cut / "rig.json").read_text())
+            self.assertEqual(rig["poses"]["sad"]["mouth"], "sad")
+            self.assertNotIn("mouth", rig["poses"]["stand"])
+            self.assertEqual(set(rig["mouths"]["sad"]["files"]), set(face_rig.SHAPES))
+            for f in rig["mouths"]["sad"]["files"].values():
+                self.assertTrue((cut / f).is_file(), f)
+            Image.new("RGBA", (50, 10)).save(cut / "branch.png")
+            rig["perch"] = {"file": "branch.png", "cx": 210, "cy": 560, "w": 400, "h": 80}
+            (cut / "rig.json").write_text(json.dumps(rig))
+            face_rig.build(cut, ["stand", "sad"], moods={"sad": ["sad"]})
+            self.assertEqual(face_rig.load_rig(cut / "rig.json")["perch"]["file"], "branch.png")
+
+            root = Path(t) / "repo"
+            with mock.patch.object(studio, "ROOT", root), mock.patch.object(studio, "pose_rig_path", lambda rel: cut / "rig.json"):
+                out = studio.stage_rig("owl", {"pose_rig": "x"})
+            staged = [out["perch"]["file"], *out["mouths"]["sad"]["files"].values()]
+            for f in staged:
+                self.assertTrue(f.startswith("cast/owl/") and (root / "public" / f).is_file(), f)
+
+    def test_a_hand_set_mouth_box_survives_a_rebuild(self):
+        with tempfile.TemporaryDirectory() as t:
+            cut = self.cut_folder(t)
+            face_rig.build(cut, ["stand", "sad"], moods={"sad": ["sad"]})
+            rig = json.loads((cut / "rig.json").read_text())
+            by_hand = {"cx": 150, "cy": 180, "w": 90, "h": 50, "manual": True}
+            rig["mouth"].update(by_hand)
+            rig["mouths"]["sad"].update(by_hand)
+            (cut / "rig.json").write_text(json.dumps(rig))
+            face_rig.build(cut, ["stand", "sad"], moods={"sad": ["sad"]})
+            after = json.loads((cut / "rig.json").read_text())
+            for box in (after["mouth"], after["mouths"]["sad"]):
+                self.assertEqual({k: box[k] for k in by_hand}, by_hand)
+            with Image.open(cut / "mouth-sad-ah.png") as patch:
+                self.assertEqual(patch.size, (90, 50))
+
+    def test_unknown_mouth_set_and_bad_perch_reported(self):
+        rig = json.loads((ROOT / "characters/pip/cut/rig.json").read_text(encoding="utf-8"))
+        rig["poses"]["sad"]["mouth"] = "gloomy"
+        rig["perch"] = {"file": "branch.png", "cx": 1, "cy": 1, "w": 0, "h": 1}
+        errors = " ".join(face_rig.rig_errors(rig))
+        self.assertIn("gloomy", errors)
+        self.assertIn("perch", errors)
+
+
 class RigValidationTests(unittest.TestCase):
     def example(self):
         return json.loads((ROOT / "config/rigs/example-pose-rig.json").read_text(encoding="utf-8"))

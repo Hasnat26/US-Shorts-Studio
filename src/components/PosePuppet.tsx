@@ -41,7 +41,22 @@ export const PosePuppet: React.FC<{
 			/>
 		);
 	};
+	const talk = (pl.pose.mouth ? rig.mouths?.[pl.pose.mouth] : undefined) ?? rig.mouth;
+	const base = rig.perch ? framePlace(rig, rig.default_pose, rig.default_pose, cx, bottom, width) : null;
 	return (
+		<>
+		{base && rig.perch ? (
+			<Img
+				src={staticFile(rig.perch.file)}
+				style={{
+					position: 'absolute',
+					left: base.left + (rig.perch.cx - rig.perch.w / 2) * base.k,
+					top: base.top + (rig.perch.cy - rig.perch.h / 2) * base.k,
+					width: rig.perch.w * base.k,
+					height: rig.perch.h * base.k,
+				}}
+			/>
+		) : null}
 		<div
 			style={{
 				position: 'absolute',
@@ -62,9 +77,10 @@ export const PosePuppet: React.FC<{
 				}}
 			>
 				<Img src={staticFile(pl.pose.file)} style={{position: 'absolute', left: 0, top: 0, width: pl.w, height: pl.h}} />
-				{mouth ? patch(rig.mouth.files[mouth], rig.mouth, 'mouth') : null}
+				{mouth ? patch(talk.files[mouth], talk, 'mouth') : null}
 				{blink ? patch(rig.eyes.file, rig.eyes, 'eyes') : null}
 			</div>
 		</div>
+		</>
 	);
 };

@@ -479,7 +479,9 @@ def stage_rig(name, rig_cfg):
     dest = ROOT / "public" / "cast" / name
     dest.mkdir(parents=True, exist_ok=True)
     pub = f"cast/{name}/"
-    for f in list(rig["mouth"]["files"].values()) + [rig["eyes"]["file"]]:
+    sets = [rig["mouth"], *rig.get("mouths", {}).values()]
+    extra = [rig["eyes"]["file"]] + ([rig["perch"]["file"]] if "perch" in rig else [])
+    for f in [f for m in sets for f in m["files"].values()] + extra:
         shutil.copyfile(src.parent / f, dest / f)
     for p in rig["poses"].values():  # the art stays as cut; only the staged copy loses its paper rim
         try:
@@ -493,7 +495,10 @@ def stage_rig(name, rig_cfg):
     out["kind"] = "poses"
     for p in out["poses"].values():
         p["file"] = pub + p["file"]
-    out["mouth"]["files"] = {k: pub + f for k, f in out["mouth"]["files"].items()}
+    for m in [out["mouth"], *out.get("mouths", {}).values()]:
+        m["files"] = {k: pub + f for k, f in m["files"].items()}
+    if "perch" in out:
+        out["perch"]["file"] = pub + out["perch"]["file"]
     out["eyes"]["file"] = pub + out["eyes"]["file"]
     return out
 

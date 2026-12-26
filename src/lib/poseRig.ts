@@ -19,6 +19,8 @@ export type PoseEntry = {
 	readonly mouth_offset?: readonly [number, number];
 	readonly eyes_offset?: readonly [number, number];
 	readonly shake?: boolean;
+	/** talk with this mood's mouths (rig.mouths) instead of rig.mouth */
+	readonly mouth?: string;
 	/** other poses whose PNGs loop while this pose is held (wing frames), and how fast (default 10 a second) */
 	readonly flap?: readonly string[];
 	readonly flap_fps?: number;
@@ -30,6 +32,9 @@ export type PoseRig = {
 	readonly ref: readonly [number, number];
 	readonly mouth: PatchBox & {readonly files: Readonly<Record<MouthShape, string>>};
 	readonly eyes: PatchBox & {readonly file: string};
+	readonly mouths?: Readonly<Record<string, PoseRig['mouth']>>;
+	/** something the character sits on (a branch), in the default pose's PNG pixels; drawn behind, never moves */
+	readonly perch?: PatchBox & {readonly file: string};
 	readonly poses: Readonly<Record<string, PoseEntry>>;
 };
 
