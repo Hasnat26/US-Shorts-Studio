@@ -195,8 +195,8 @@ class FlapBuildTests(unittest.TestCase):
                 self.assertAlmostEqual(q["face"][1] - fly["face"][1], head[1] - 60, delta=3)
                 self.assertAlmostEqual(q["face"][2] / fly["face"][2], 1, delta=0.03)
                 self.assertAlmostEqual(q.get("rot", 0), fly.get("rot", 0), delta=2)
-            sheet = Image.open(cut / "calibration.png")
-            self.assertGreater(sheet.height, 3 * 520)  # three pose rows plus the overlaid flap check
+            with Image.open(cut / "calibration.png") as sheet:  # closed at once, so Windows can delete the temp folder
+                self.assertGreater(sheet.height, 3 * 520)  # three pose rows plus the overlaid flap check
             # a rebuild without --flap keeps the loop
             face_rig.build(cut, ["flying", "flap-up", "flap-down"])
             self.assertEqual(face_rig.load_rig(cut / "rig.json")["poses"]["flying"]["flap"], ["flap-up", "flap-down"])
