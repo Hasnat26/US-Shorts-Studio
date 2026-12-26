@@ -29,6 +29,12 @@ def episode(lines):
     return {"title": "A walk", "description": "Pip walks.", "lines": json.loads(json.dumps(lines))}
 
 
+def planned(lines):
+    """A reply the planner accepts: the script plus its shot list and tags."""
+    shot = {"setting": "garden", "weather": "clear", "time": "day", "objects": ["flower"]}
+    return {**episode(lines), "tags": ["walk", "flowers", "river"], "shows": {line[0]: shot for line in lines}}
+
+
 class LibraryTests(unittest.TestCase):
     def test_folder_is_scanned_when_config_has_no_list(self):
         with tempfile.TemporaryDirectory() as t:
@@ -86,7 +92,7 @@ class ScriptTests(unittest.TestCase):
 
     def test_plan_prints_every_problem_and_gives_room_for_thinking(self):
         cfg = {"cast": CAST, "backgrounds": LIB, "llm": {}}
-        bad = episode(LINES)
+        bad = planned(LINES)
         bad["lines"][0][1] = "ghost"
         sizes = []
 
@@ -112,9 +118,9 @@ class ScriptTests(unittest.TestCase):
 
     def test_plan_sends_library_to_model_and_validator(self):
         cfg = {"cast": CAST, "backgrounds": LIB, "llm": {}}
-        bad = episode(LINES)
+        bad = planned(LINES)
         bad["lines"][2][6] = "beach"
-        replies = iter([json.dumps(bad), json.dumps(episode(LINES))])
+        replies = iter([json.dumps(bad), json.dumps(planned(LINES))])
         with mock.patch.object(studio, "chat", side_effect=lambda *a, **k: (next(replies), "m")) as chat, \
                 mock.patch.object(studio, "cast_poses", return_value=POSES), mock.patch("sys.stderr"):
             out = studio.plan(cfg, "a walk", studio.load_profile({}))
