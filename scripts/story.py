@@ -11,6 +11,7 @@ import re
 ROOT = Path(__file__).resolve().parent.parent
 LIBRARY = "assets/library.json"
 MAX_SETTINGS = 3
+MAX_ON_SCREEN = 4
 WEATHER = ("clear", "cloudy", "rain", "storm")  # all but clear can be graded from a clear painting
 TIMES = ("day", "night")
 MOTIONS = ("glide-right",)  # how a prop may come in: from the upper right, moving left
@@ -30,6 +31,21 @@ def load_library(root=None):
     path = (root or ROOT) / LIBRARY
     lib = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     return {"backgrounds": lib.get("backgrounds", []), "props": lib.get("props", [])}
+
+
+def for_frame(library, frame):
+    """The library as one frame size sees it. For 16x9 a painting draws its "wide" file and a prop takes its
+    "wide" position; a painting or prop without one counts as new art."""
+    if frame != "16x9":
+        return library
+    backgrounds = [{**{k: v for k, v in b.items() if k != "file"}, **({"file": b["wide"]} if "wide" in b else {})}
+                   for b in library["backgrounds"]]  # kept without a file: its painted objects are still known
+    props = [{**p, **p["wide"]} for p in library["props"] if "wide" in p]
+    for p in props:
+        if "flying_width" in p and "flying_width" not in p["wide"]:  # keep it in proportion to the new width
+            was = next(x for x in library["props"] if x["name"] == p["name"])
+            p["flying_width"] = round(p["flying_width"] * p["width"] / was["width"])
+    return {"backgrounds": backgrounds, "props": props}
 
 
 def words(text):
@@ -71,6 +87,12 @@ def shows_errors(data, cast, library=None):
         enter = shot.get("enter", {})
         if not isinstance(enter, dict) or any(k not in objects or v not in MOTIONS for k, v in enter.items()):
             errors.append(f"{where}: enter is {{one of the shot's objects: {' or '.join(MOTIONS)}}}.")
+        on = shot.get("on")
+        if on is not None:
+            if not isinstance(on, list) or not 1 <= len(on) <= MAX_ON_SCREEN or any(o not in cast for o in on):
+                errors.append(f"{where}: on is a list of 1 to {MAX_ON_SCREEN} of: {', '.join(cast)}.")
+            elif line[1] not in on:
+                errors.append(f"{where}: {line[1]} speaks but is not in on.")
         said = words(line[2]) - words(" ".join(absent))
         for word in sorted(said & set(WEATHER_WORDS)):
             key, ok = WEATHER_WORDS[word]
@@ -89,11 +111,12 @@ def background_for(shot, library):
     here = [b for b in library["backgrounds"] if b.get("setting") == shot["setting"]]
     for b in here:
         if (b.get("weather"), b.get("time")) == (shot["weather"], shot["time"]):
-            return b, "reuse"
+            return b, "reuse" if "file" in b else "new"
+    here = [b for b in here if "file" in b] or here
     for when in (shot["time"], "day"):
         for b in here:
             if (b.get("weather"), b.get("time")) == ("clear", when):
-                return b, "variant"
+                return b, "variant" if "file" in b else "new"
     return None, "new"
 
 
@@ -154,6 +177,8 @@ def add_shots(timeline, shows, cast, library, staged):
         shot = shows[item["id"]]
         item["bg"] = staged[background_for(shot, library)[0]["name"]]
         item["weather"], item["time"] = shot["weather"], shot["time"]
+        if "on" in shot:
+            item["on"] = shot["on"]
         item["props"], drawn = [], set()
         for thing in shot.get("objects", []):
             if object_kind(thing, shot, cast, library)[0] == "prop":

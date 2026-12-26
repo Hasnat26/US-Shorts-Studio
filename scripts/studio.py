@@ -121,7 +121,7 @@ def line_background(line):
 
 
 # Hard limits the renderer and voice script accept. A channel profile can only be stricter.
-HARD = {"min_lines": 1, "max_lines": 16, "max_line_chars": 180, "max_caption_chars": 45, "max_pause": 3}
+HARD = {"min_lines": 1, "max_lines": 48, "max_line_chars": 180, "max_caption_chars": 45, "max_pause": 3}
 
 # Used when studio.local.json names no channel_profile. Matches the original kids-only behaviour.
 DEFAULT_PROFILE = {
@@ -139,12 +139,82 @@ DEFAULT_PROFILE = {
 }
 
 
+FRAMES = {"9x16": (1080, 1920), "16x9": (1920, 1080)}
+GROUND_16X9 = 900  # where standing characters' feet go in a 16x9 frame
+# the 16x9 camera zooms up to 1.05 about a point on the ground (src/lib/layout.ts), cutting this much off
+CAMERA_MARGIN_X, CAMERA_MARGIN_TOP = 54, 43
+SHORT_MAX_LINES = 16
+
+
+def _box(rig, pose, c, flap=None):
+    """(left, top, right, bottom) of a pose, or of one of its flap frames, in the frame; the same placement
+    as posePlace and framePlace in src/lib/poseRig.ts."""
+    base = rig["poses"][rig["default_pose"]]
+    p = rig["poses"].get(pose, base)
+    height = lambda e: e["body"][1] - e["body"][0]
+    ratio = lambda a, b: height(a) / height(b) if a.get("body") and b.get("body") else a["face"][2] / b["face"][2]
+    k_base = c["width"] / base["w"]
+    k = k_base * ratio(base, p)
+    left = c["cx"] + (base["face"][0] - base["w"] / 2) * k_base - p["face"][0] * k
+    top = c["bottom"] - p["h"] * k * (1 + p.get("lift", 0))
+    if flap:  # scaled and moved so its face lands on the pose's face
+        fr = rig["poses"][flap]
+        face_x, face_y = left + p["face"][0] * k, top + p["face"][1] * k
+        k *= ratio(p, fr)
+        p, left, top = fr, face_x - fr["face"][0] * k, face_y - fr["face"][1] * k
+    return left, top, left + p["w"] * k, top + p["h"] * k
+
+
+def _shown_box(rig, c, held, speaking):
+    """Everything one character covers during a line, as one box (src/studio/Story.tsx picks the pictures).
+    The speaker talks in its held pose and then, in the pause, listens like everyone else: an idle_default
+    character goes back to its default pose, and any pose with flap frames flaps."""
+    rest = rig["default_pose"] if c.get("idle_default") else held
+    boxes = [_box(rig, held, c)] if speaking else []
+    boxes += [_box(rig, rest, c, f) for f in rig["poses"].get(rest, {}).get("flap") or [None]]
+    left, top, right, bottom = zip(*boxes)
+    return min(left), min(top), max(right), max(bottom)
+
+
+def frame_errors(data, cast, rigs, frame):
+    """16x9 only: who would be cut off, overlap a neighbour or miss the ground line, following the pictures
+    each line really shows. rigs = {character: its loaded pose rig}."""
+    if frame != "16x9":
+        return []
+    width, height = FRAMES[frame]
+    shown = {line[0]: data["shows"][line[0]].get("on") or list(cast) for line in data["lines"]}
+    errors = [f"{name} has no pose rig; a 16x9 episode needs one for every character on screen."
+              for name in cast if name not in rigs and any(name in on for on in shown.values())]
+    # shortcut: a flying or perched character is known only by its default pose; add a rig field if one walks too
+    errors += [f"{name} stands at bottom {cast[name]['bottom']}, not on the ground line {GROUND_16X9}."
+               for name, rig in rigs.items()
+               if not rig.get("perch") and rig["default_pose"] != "flying" and cast[name]["bottom"] != GROUND_16X9]
+    held = {}
+    for n, line in enumerate(data["lines"], 1):
+        speaker = line[1]
+        held[speaker] = line_pose(line) or (rigs.get(speaker) or {}).get("default_pose")
+        boxes = []
+        for name in shown[line[0]]:
+            rig = rigs.get(name)
+            if not rig:
+                continue
+            box = _shown_box(rig, cast[name], held.get(name) or rig["default_pose"], name == speaker)
+            if box[0] < CAMERA_MARGIN_X or box[1] < CAMERA_MARGIN_TOP or box[2] > width - CAMERA_MARGIN_X \
+                    or box[3] > height:
+                errors.append(f"line {n}: {name} is partly outside the frame once the camera pushes in.")
+            for other, o in boxes:
+                if min(box[2], o[2]) - max(box[0], o[0]) > 20 and min(box[3], o[3]) - max(box[1], o[1]) > 20:
+                    errors.append(f"line {n}: {other} and {name} overlap.")
+            boxes.append((name, box))
+    return errors
+
+
 def load_profile(cfg):
     """The channel profile named by studio.local.json, or the built-in default."""
     rel = cfg.get("channel_profile")
     if not rel:
         prof = json.loads(json.dumps(DEFAULT_PROFILE))
-        prof["dir"] = None
+        prof["dir"], prof["frame"] = None, "9x16"
         return prof
     path = (ROOT / rel).resolve()
     if not path.is_relative_to(ROOT.resolve()) or not path.is_file():
@@ -170,6 +240,8 @@ def load_profile(cfg):
     prof["format"] = fmt
     prof.setdefault("audience", "a general audience")
     prof.setdefault("language", "English")
+    if prof.setdefault("frame", "9x16") not in FRAMES:
+        raise ValueError("Channel profile frame must be one of: " + ", ".join(FRAMES) + ".")
     prof["dir"] = path.parent
     return prof
 
@@ -372,8 +444,12 @@ def plan_prompt(cfg, profile, poses=None, backgrounds=None):
             "line where the story moves to a new place, one of: " + ", ".join(backgrounds) + ". "
             "Lines without it stay in the same place. Pick the place that fits what is said, and change "
             "place only when the story moves. When such a line has no pose, use null as the sixth item.")
+    wide = profile["frame"] == "16x9"
+    kind = "landscape YouTube episode" if wide else "vertical YouTube Short"
+    on_note = (' Each shot also has "on": the 1 to 4 speakers drawn during that line, the line\'s speaker '
+               "among them.") if wide else ""
     return (
-        f"Write an original script for one vertical YouTube Short for {profile['audience']}, "
+        f"Write an original script for one {kind} for {profile['audience']}, "
         f"in {profile['language']}. " + " ".join(profile.get("story_rules", [])) + " "
         "Return ONLY one JSON object, no other text, with keys title, description, lines. "
         "lines is a list; each item is [id, speaker, spoken text, caption, pause_seconds]. "
@@ -389,6 +465,7 @@ def plan_prompt(cfg, profile, poses=None, backgrounds=None):
           f"weather is one of {', '.join(story.WEATHER)} and time one of {', '.join(story.TIMES)}; change them "
           "only when the story does, and keep any storm gentle, never scary. objects names every object or "
           "creature the line says is there (bird, ball, umbrella)."
+        + on_note
     )
 
 
@@ -402,7 +479,8 @@ def plan(cfg, topic, profile=None, retries=2):
     problems = []
     for attempt in range(retries + 1):
         # room for reasoning models, whose thinking counts against max_tokens and can cut the JSON short
-        content, _ = chat(cfg["llm"], messages, max_tokens=int(cfg["llm"].get("max_tokens", 4096)))
+        room = max(4096, 250 * profile["format"]["max_lines"])  # a long script with its shot list
+        content, _ = chat(cfg["llm"], messages, max_tokens=int(cfg["llm"].get("max_tokens", room)))
         try:
             data = extract_json(content)
             problems = episode_errors(data, cfg["cast"], profile["format"], poses, backgrounds)
@@ -445,13 +523,21 @@ def render(cfg, name):
     meta = read_json(folder / "metadata.json")
     poses = cast_poses(cfg["cast"])
     library = list_backgrounds(cfg)
-    validate_episode({**meta, **data}, cfg["cast"], poses=poses, backgrounds=library)
+    profile = load_profile(cfg)
+    frame = profile["frame"]
+    # a Short keeps its own cap: only a 16x9 episode may use the long-form line count
+    fmt = {**HARD, "max_lines": SHORT_MAX_LINES if frame == "9x16" else profile["format"]["max_lines"]}
+    validate_episode({**meta, **data}, cfg["cast"], fmt, poses=poses, backgrounds=library)
     if "shows" not in data:
         raise ValueError("No shot list: add \"shows\" to script.json before rendering (docs/STORY-FIRST.md).")
-    assets_lib = story.load_library()
+    assets_lib = story.for_frame(story.load_library(), frame)
     absent = story.missing(data, cfg["cast"], assets_lib)
     if absent:
         raise ValueError("Missing art, so nothing was rendered: " + "; ".join(absent) + ".")
+    loaded = {k: face_rig.load_rig(pose_rig_path(cfg["cast"][k]["rig"]["pose_rig"])) for k in poses}
+    bad = frame_errors(data, cfg["cast"], loaded, frame)
+    if bad:
+        raise ValueError(" ".join(bad))
     out = ROOT / "out" / (slug + ".mp4")
     if out.exists():
         raise ValueError("Output already exists; choose a new episode name or move the old output.")
@@ -476,7 +562,7 @@ def render(cfg, name):
     timeline = add_poses_and_mouths(read_json(folder / "timeline.json"), data["lines"], poses)
     timeline = story.add_shots(timeline, data["shows"], cfg["cast"], assets_lib, staged)
     story.mix_weather(ROOT / "public" / slug / "narration.wav", timeline["lines"], timeline.get("fps", 30))
-    props = {"timeline": timeline, "background": default_bg, "cast": {
+    props = {"timeline": timeline, "format": frame, "background": default_bg, "cast": {
         k: {"rig": rigs[k], **{x: v[x] for x in ("cx", "bottom", "width", "idle_default", "flap_fps") if x in v}}
         for k, v in cfg["cast"].items()
     }}
@@ -606,7 +692,12 @@ def recast(cfg, src, name, speaker, cycle_poses=False):
             new += [None] * (6 - len(new)) + [line_background(line)]
         lines.append(new)
     target.mkdir(parents=True)
-    write_json(target / "script.json", {**data, "lines": lines})
+    out = {**data, "lines": lines}
+    if "shows" in data:
+        spoke = {line[1] for line in data["lines"]}
+        out["shows"] = {k: {**shot, "on": list(dict.fromkeys(speaker if o in spoke else o for o in shot["on"]))}
+                        if "on" in shot else shot for k, shot in data["shows"].items()}
+    write_json(target / "script.json", out)
     write_json(target / "metadata.json", meta)
     return report([], "saved " + str(target.relative_to(ROOT)))
 
@@ -674,7 +765,8 @@ def shots(cfg, name):
         print(f"   {shot['setting']}, {shot['weather']}, {shot['time']}; "
               + (", ".join(shot.get("objects", [])) or "no objects"))
     print("\nstatus   kind               item (lines)")
-    for r in story.asset_table(data, cfg["cast"]):
+    library = story.for_frame(story.load_library(), load_profile(cfg)["frame"])
+    for r in story.asset_table(data, cfg["cast"], library):
         print(f"{r['status']:8} {r['kind']:18} {r['item']} ({', '.join(map(str, r['lines']))})")
     return 0
 

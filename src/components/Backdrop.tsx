@@ -1,5 +1,6 @@
 import React from 'react';
 import {AbsoluteFill, Img, staticFile} from 'remotion';
+import {drift, layoutOf, rainDrop, type Layout} from '../lib/layout';
 
 /** A thing the story names, standing or floating in front of the painting. */
 export type Prop = {
@@ -12,7 +13,8 @@ const GLIDE = 45; // frames in the air (1.5 s)
 const HOP = 12;
 
 /** Where a prop is `local` frames into its scene. A glide slows as it lands, then gives a tiny hop. */
-const propAt = (p: Prop, local: number, frame: number) => {
+const propAt = (p: Prop, local: number, frame: number, L: Layout) => {
+	const from = L.width + 200; // just past the right edge
 	const bob = p.float ? 14 * Math.sin((2 * Math.PI * frame) / 60) : 0;
 	const rest = {src: p.src, cx: p.cx, bottom: p.bottom - bob, width: p.width, tilt: 0};
 	if (p.enter !== 'glide-right' || !p.flying) return rest;
@@ -25,8 +27,8 @@ const propAt = (p: Prop, local: number, frame: number) => {
 	const down = (1 - Math.cos(Math.PI * t)) / 2; // later than across, so the path curves
 	return {
 		src: p.flying,
-		cx: 1280 + (p.cx - 1280) * across,
-		bottom: 900 + (p.bottom - 900) * down,
+		cx: from + (p.cx - from) * across,
+		bottom: L.glideY + (p.bottom - L.glideY) * down,
 		width: p.flyingWidth ?? p.width,
 		tilt: -8 * (1 - t),
 	};
@@ -52,27 +54,14 @@ export const scenesOf = (lines: readonly ({readonly from: number; readonly bg?: 
 	return out;
 };
 
-/**
- * Slow drift on a still painting so it feels alive: a gentle breathing zoom (1.05 to 1.11, 20 s
- * cycle) and a small sideways sway (26 s cycle) that alternates direction per scene. It never stops
- * in a long scene, and the sway stays inside the zoom margin, so no edge of the painting shows.
- * The pivot sits low (where characters stand) so the ground barely moves under their feet.
- */
-export const drift = (local: number, index: number) => {
-	const t = Math.max(0, local);
-	const s = 1.08 + 0.03 * Math.sin((2 * Math.PI * t) / 600);
-	const room = (s - 1) * 540 * 0.8;
-	const x = (index % 2 === 0 ? 1 : -1) * 0.7 * room * Math.sin((2 * Math.PI * t) / 780);
-	return {s, x};
-};
-
-const Painting: React.FC<{src: string; local: number; index: number; motion: boolean}> = ({
+const Painting: React.FC<{src: string; local: number; index: number; motion: boolean; layout: Layout}> = ({
 	src,
 	local,
 	index,
 	motion,
+	layout,
 }) => {
-	const {s, x} = motion ? drift(local, index) : {s: 1, x: 0};
+	const {s, x} = motion ? drift(local, index, layout.width) : {s: 1, x: 0};
 	return (
 		<AbsoluteFill>
 			<Img
@@ -81,7 +70,7 @@ const Painting: React.FC<{src: string; local: number; index: number; motion: boo
 					width: '100%',
 					height: '100%',
 					objectFit: 'cover',
-					transformOrigin: '50% 72%',
+					transformOrigin: `50% ${layout.originY}`, // low, so the ground barely moves
 					transform: motion ? `translateX(${x}px) scale(${s})` : undefined,
 				}}
 			/>
@@ -95,7 +84,7 @@ const TINTS: Record<string, string> = {cloudy: 'rgba(120,135,160,0.30)', rain: '
  * A painting's weather and time, graded in code so no new art is needed. Kept gentle for ages 3 to 6:
  * soft rain, and one slow, faint glow of lightning every 4 seconds, never a hard flash.
  */
-const Weather: React.FC<{weather?: string; time?: string; frame: number}> = ({weather, time, frame}) => {
+const Weather: React.FC<{weather?: string; time?: string; frame: number; layout: Layout}> = ({weather, time, frame, layout}) => {
 	const fill = (backgroundColor: string, extra?: React.CSSProperties) => <AbsoluteFill style={{backgroundColor, ...extra}} />;
 	const flash = weather === 'storm' ? Math.max(0, 1 - Math.abs((frame % 120) - 40) / 12) * 0.28 : 0;
 	return (
@@ -103,10 +92,9 @@ const Weather: React.FC<{weather?: string; time?: string; frame: number}> = ({we
 			{time === 'night' ? fill('rgb(70,90,160)', {mixBlendMode: 'multiply', opacity: 0.85}) : null}
 			{weather && TINTS[weather] ? fill(TINTS[weather], {mixBlendMode: 'multiply'}) : null}
 			{weather === 'rain' || weather === 'storm' ? (
-				<svg width="100%" height="100%" viewBox="0 0 1080 1920">
+				<svg width="100%" height="100%" viewBox={`0 0 ${layout.width} ${layout.height}`}>
 					{Array.from({length: 150}, (_, i) => {
-						const x = (i * 137) % 1180;
-						const y = ((i * 263 + frame * (22 + (i % 5))) % 2000) - 40;
+						const {x, y} = rainDrop(i, frame, layout);
 						return <line key={i} x1={x} y1={y} x2={x - 11} y2={y + 46} stroke="#6F8FC4" strokeWidth={4.5} strokeLinecap="round" opacity={0.75} />;
 					})}
 				</svg>
@@ -121,7 +109,7 @@ const Weather: React.FC<{weather?: string; time?: string; frame: number}> = ({we
  * showed both paintings at once.) Weather that changes over the same painting fades in. Clean images
  * only: no blur or watercolour filter.
  */
-export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion?: boolean}> = ({scenes, frame, motion = true}) => {
+export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion?: boolean; layout?: Layout}> = ({scenes, frame, motion = true, layout = layoutOf()}) => {
 	let i = 0;
 	while (i + 1 < scenes.length && frame >= scenes[i + 1].from) i++;
 	// the painting's drift restarts only when the painting changes
@@ -132,13 +120,13 @@ export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion
 	const fade = before && (before.weather !== scene.weather || before.time !== scene.time) ? Math.min(1, (frame - scene.from) / 20) : 1;
 	return (
 		<AbsoluteFill>
-			<Painting src={scene.bg} local={frame - scenes[first].from} index={first} motion={motion} />
-			{fade < 1 && before ? <Weather weather={before.weather} time={before.time} frame={frame} /> : null}
+			<Painting src={scene.bg} local={frame - scenes[first].from} index={first} motion={motion} layout={layout} />
+			{fade < 1 && before ? <Weather weather={before.weather} time={before.time} frame={frame} layout={layout} /> : null}
 			<AbsoluteFill style={{opacity: fade}}>
-				<Weather weather={scene.weather} time={scene.time} frame={frame} />
+				<Weather weather={scene.weather} time={scene.time} frame={frame} layout={layout} />
 			</AbsoluteFill>
 			{(scene.props ?? []).map((p) => {
-				const at = propAt(p, frame - scene.from, frame);
+				const at = propAt(p, frame - scene.from, frame, layout);
 				return (
 					<Img
 						key={p.src}
@@ -146,7 +134,7 @@ export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion
 						style={{
 							position: 'absolute',
 							left: at.cx - at.width / 2,
-							bottom: 1920 - at.bottom,
+							bottom: layout.height - at.bottom,
 							width: at.width,
 							transform: at.tilt ? `rotate(${at.tilt}deg)` : undefined,
 						}}

@@ -4,8 +4,9 @@ import {Backdrop, scenesOf} from '../components/Backdrop';
 import {Captions} from '../components/Caption';
 import {PosePuppet} from '../components/PosePuppet';
 import {Puppet, type Rig} from '../components/Puppet';
-import {SAFE, SafeZoneOverlay} from '../components/SafeZone';
-import {cameraAt, pulse, shake, type CameraKey} from '../lib/camera';
+import {SafeZoneOverlay} from '../components/SafeZone';
+import {cameraAt, pulse, shake} from '../lib/camera';
+import {layoutOf, lineCamera, onScreen, type Format} from '../lib/layout';
 import {blinkAt, bob} from '../lib/motion';
 import {episode, type Timeline} from '../lib/episode';
 import {flapFrame, poseAt, type MouthShape, type PoseRig} from '../lib/poseRig';
@@ -25,6 +26,8 @@ export type StoryProps = {
   cast: Record<string, CastEntry>;
   /** a quick push-in on the speaker at every line (default on) */
   camera?: boolean;
+  /** frame size (default a 9x16 Short); studio.py sets it from the channel profile */
+  format?: Format;
   /** slow drift on the background painting (default on) */
   backgroundMotion?: boolean;
 };
@@ -39,37 +42,16 @@ const facePoint = (c: CastEntry) => {
   return {x: c.cx + (base.face[0] - base.w / 2) * k, y: c.bottom - (base.h - base.face[1]) * k};
 };
 
-const ZOOMS = [1.0, 1.05, 1.025];
-const MOVE = 9; // frames for each push
-
-/**
- * One camera framing per line: wide, close, medium in turn. Each zoom grows about a point on the
- * bottom safe line, between the speaker and the middle of the cast, so feet never drop into the
- * Shorts UI and nobody is pushed past the right safe edge.
- */
-const lineCamera = (timeline: Timeline, cast: Record<string, CastEntry>): CameraKey[] => {
-  const keys: CameraKey[] = [[0, 1, 540, 960]];
-  let prev: CameraKey = keys[0];
-  timeline.lines.forEach((l, i) => {
-    const c = cast[l.speaker];
-    if (!c || l.from <= prev[0]) return;
-    const z = ZOOMS[i % ZOOMS.length];
-    const f = facePoint(c);
-    const px = Math.min(700, Math.max(500, f.x));
-    const next: CameraKey = [l.from + MOVE, z, px + (540 - px) / z, SAFE.bottom + (960 - SAFE.bottom) / z];
-    keys.push([l.from, prev[1], prev[2], prev[3]], next);
-    prev = next;
-  });
-  return keys;
-};
-
-export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera = true, backgroundMotion = true}) => {
+export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera = true, backgroundMotion = true, format}) => {
   const frame = useCurrentFrame();
   const ep = episode(timeline);
+  const layout = layoutOf(format);
+  const on = onScreen(timeline.lines, frame, Object.keys(cast));
   const captions = timeline.lines.filter(l => l.caption).map(l => ({from: l.from, to: l.to, text: l.caption}));
   // a pose change can ask for a little camera shake (rig.json: "shake": true)
   let jolt = 0;
   const actors = Object.entries(cast).map(([id, c], i) => {
+    if (!on.includes(id)) return null; // i stays the cast position, so bob and blink keep their timing
     // a perched character stays put on its branch
     const y = c.bottom + (isPoseRig(c.rig) && c.rig.perch ? 0 : bob(frame, 2, 54, i * 13));
     if (!isPoseRig(c.rig)) {
@@ -90,15 +72,17 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
       mouth={mouth} blink={blinkAt(frame, 95, i * 19) > 0.5}
       squash={since >= 0 ? pulse(frame, since, -0.06, 8) : 1} />;
   });
-  const cam = camera ? cameraAt(frame, lineCamera(timeline, cast)) : null;
+  const size = {w: layout.width, h: layout.height};
+  const keys = lineCamera(timeline.lines, who => (cast[who] ? facePoint(cast[who]).x : undefined), layout);
+  const cam = camera ? cameraAt(frame, keys, size, {x: 0, y: 0}, size) : null;
   const moves = [jolt ? `translate(${jolt}px, ${jolt * 0.6}px)` : '', cam ? cam.transform : ''].join(' ').trim();
   return <AbsoluteFill style={{backgroundColor: '#F7F1E1'}}>
     <AbsoluteFill style={moves ? {transformOrigin: '0 0', transform: moves} : undefined}>
-      <Backdrop scenes={scenesOf(timeline.lines, background)} frame={frame} motion={backgroundMotion} />
+      <Backdrop scenes={scenesOf(timeline.lines, background)} frame={frame} motion={backgroundMotion} layout={layout} />
       {actors}
     </AbsoluteFill>
-    <Captions lines={captions} />
+    <Captions lines={captions} layout={layout} />
     {timeline.audio ? <Audio src={staticFile(timeline.audio)} /> : null}
-    <SafeZoneOverlay />
+    {layout.width < layout.height ? <SafeZoneOverlay /> : null}
   </AbsoluteFill>;
 };

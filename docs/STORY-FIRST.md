@@ -22,6 +22,17 @@ Every video is made in this order, so nothing is narrated that is not on screen.
    the library.
 6. **Render.** It refuses while any item is `new`, or when there is no shot list.
 
+## Long-form 16:9
+
+A channel profile with `"frame": "16x9"` (see `config/channels/example-kids-long/`) renders 1920x1080.
+
+- A shot may list `"on"`: the 1 to 4 characters drawn during that line. The speaker must be one of them.
+- A library background needs `"wide": "<landscape file>"` and a prop needs `"wide": {"cx", "bottom", "width"}`
+  in the 1920x1080 frame. Without them the item is `new`.
+- Standing characters use `"bottom": 900`. The render refuses when a pose a line shows overlaps a
+  neighbour, leaves the frame or misses that ground line.
+- Tests: `python -m unittest discover -s test_studio` and `npm run test:layout`.
+
 ## Weather sounds
 
 Lines with `rain` or `storm` get a soft rain under them, and each storm starts with one distant rumble.

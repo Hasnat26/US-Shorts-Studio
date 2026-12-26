@@ -3,7 +3,7 @@
  * studio.py adds `pose` (from the script) and `vis` (one mouth shape per frame) for pose-swap characters,
  * and `bg`, the public path of the line's background.
  */
-export type Line = {id: string; speaker: string; text: string; caption: string; from: number; to: number; env: number[]; pose?: string; vis?: string[]; bg?: string; weather?: string; time?: string; props?: import('../components/Backdrop').Prop[]};
+export type Line = {id: string; speaker: string; text: string; caption: string; from: number; to: number; env: number[]; pose?: string; vis?: string[]; bg?: string; weather?: string; time?: string; on?: string[]; props?: import('../components/Backdrop').Prop[]};
 export type Timeline = {fps: number; durationInFrames: number; audio: string | null; lines: Line[]};
 
 /** Helpers over a timeline: find lines, drive mouths, build the caption list. */
