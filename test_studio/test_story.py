@@ -105,6 +105,41 @@ class PropTests(unittest.TestCase):
         self.assertEqual(len(line["props"]), 1)
 
 
+class GlideTests(unittest.TestCase):
+    def glide(self, thing="red ball", how="glide-right", objects=("red ball",)):
+        return draft(("Here it comes.", shot(objects=objects, enter={thing: how})))
+
+    def test_enter_names_a_listed_object_and_a_known_motion(self):
+        self.assertEqual(story.shows_errors(self.glide(), CAST, LIB), [])
+        self.assertIn("enter", " ".join(story.shows_errors(self.glide(thing="kite"), CAST, LIB)))
+        self.assertIn("enter", " ".join(story.shows_errors(self.glide(how="teleport"), CAST, LIB)))
+        self.assertTrue(story.shows_errors(draft(("Hi.", shot(enter=["red ball"]))), CAST, LIB))
+
+    def test_a_glide_without_a_flying_picture_is_missing_art(self):
+        self.assertIn("red ball flying", " ".join(story.missing(self.glide(), CAST, LIB)))
+        self.assertEqual(story.missing(self.glide(), CAST, self.flying_lib()), [])
+
+    def flying_lib(self):
+        return {**LIB, "props": [{**LIB["props"][0], "flying": "props/ball-flying.png", "flying_width": 240}]}
+
+    def test_the_line_gets_the_motion_and_the_flying_picture(self):
+        data = self.glide()
+        staged = {"riverbank": "bg/r.png", "red-ball": "props/b.png", "red-ball:flying": "props/ball-flying.png"}
+        line = story.add_shots({"lines": [{"id": "l0"}]}, data["shows"], CAST, self.flying_lib(), staged)["lines"][0]
+        self.assertEqual({k: line["props"][0][k] for k in ("enter", "flying", "flyingWidth")},
+                         {"enter": "glide-right", "flying": "props/ball-flying.png", "flyingWidth": 240})
+
+    def test_the_flying_picture_is_staged_with_the_prop(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(studio, "ROOT", Path(tmp)):
+            for f in ("backgrounds/riverbank.png", "props/red-ball.png", "props/ball-flying.png"):
+                path = Path(tmp) / "assets" / f
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"x")
+            staged = studio.stage_art(self.glide()["shows"], CAST, self.flying_lib())
+            self.assertEqual(staged["red-ball:flying"], "props/ball-flying.png")
+            self.assertTrue((Path(tmp) / "public/props/ball-flying.png").is_file())
+
+
 class WeatherSoundTests(unittest.TestCase):
     FPS, RATE = 30, 24000
     # one second per line: clear, rain, storm, storm, clear

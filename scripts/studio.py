@@ -539,13 +539,16 @@ def stage_art(shows, cast, library):
         for entry in entries:
             if entry["name"] not in names:
                 continue
-            src = (assets / entry["file"]).resolve()
-            if not src.is_relative_to(assets) or not src.is_file():
-                raise ValueError(f"The library lists {entry['name']!r} but assets/{entry['file']} is not there.")
-            dest = ROOT / "public" / folder
-            dest.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, dest / src.name)
-            out[entry["name"]] = f"{folder}/{src.name}"
+            for key, file in ((entry["name"], entry["file"]), (entry["name"] + ":flying", entry.get("flying"))):
+                if not file:
+                    continue
+                src = (assets / file).resolve()
+                if not src.is_relative_to(assets) or not src.is_file():
+                    raise ValueError(f"The library lists {entry['name']!r} but assets/{file} is not there.")
+                dest = ROOT / "public" / folder
+                dest.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, dest / src.name)
+                out[key] = f"{folder}/{src.name}"
     return out
 
 

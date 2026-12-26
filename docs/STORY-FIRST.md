@@ -9,7 +9,9 @@ Every video is made in this order, so nothing is narrated that is not on screen.
        "shows": {"hook": {"setting": "riverbank", "weather": "clear", "time": "day", "objects": ["blue bird"]}}
 
    `weather`: clear, cloudy, rain, storm. `time`: day, night. `objects`: every object or creature the
-   line says is there. `"absent": ["rain"]` marks a word the line only denies ("No rain today").
+   line says is there. `"enter": {"blue bird": "glide-right"}` flies a listed prop in from the upper
+   right (1.5 s); its library entry needs a second picture, `"flying"` (and `"flying_width"`).
+   `"absent": ["rain"]` marks a word the line only denies ("No rain today").
 3. **Asset table.** `python scripts/studio.py shots <name>` marks each item:
    - `reuse`: it is in the library.
    - `variant`: graded in code from a clear painting (night, cloudy, rain, storm with lightning).

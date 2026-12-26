@@ -13,6 +13,7 @@ LIBRARY = "assets/library.json"
 MAX_SETTINGS = 3
 WEATHER = ("clear", "cloudy", "rain", "storm")  # all but clear can be graded from a clear painting
 TIMES = ("day", "night")
+MOTIONS = ("glide-right",)  # how a prop may come in: from the upper right, moving left
 WEATHER_WORDS = {  # word in a line -> (shot key, values that show it)
     **dict.fromkeys(("storm", "stormy", "thunder", "lightning"), ("weather", ("storm",))),
     **dict.fromkeys(("rain", "rainy", "raining", "raindrop"), ("weather", ("rain", "storm"))),
@@ -67,6 +68,9 @@ def shows_errors(data, cast, library=None):
         if not all(isinstance(x, list) and all(isinstance(o, str) and o.strip() for o in x) for x in (objects, absent)):
             errors.append(f"{where}: objects and absent are lists of names.")
             continue
+        enter = shot.get("enter", {})
+        if not isinstance(enter, dict) or any(k not in objects or v not in MOTIONS for k, v in enter.items()):
+            errors.append(f"{where}: enter is {{one of the shot's objects: {' or '.join(MOTIONS)}}}.")
         said = words(line[2]) - words(" ".join(absent))
         for word in sorted(said & set(WEATHER_WORDS)):
             key, ok = WEATHER_WORDS[word]
@@ -119,6 +123,9 @@ def asset_table(data, cast, library=None):
         for thing in shot.get("objects", []):
             kind, status = object_kind(thing, shot, cast, library)
             found.append((kind, thing, status))
+            if thing in shot.get("enter", {}):
+                p = prop_for(thing, library)
+                found.append(("prop", f"{thing} flying", "reuse" if p and p.get("flying") else "new"))
         for kind, item, status in found:
             row = rows.setdefault((kind, item, status), {"kind": kind, "item": item, "status": status, "lines": []})
             if n not in row["lines"]:
@@ -154,8 +161,12 @@ def add_shots(timeline, shows, cast, library, staged):
                 if p["name"] in drawn:
                     continue
                 drawn.add(p["name"])
-                item["props"].append({"src": staged[p["name"]], "cx": p["cx"], "bottom": p["bottom"],
-                                      "width": p["width"], "float": bool(p.get("float"))})
+                prop = {"src": staged[p["name"]], "cx": p["cx"], "bottom": p["bottom"],
+                        "width": p["width"], "float": bool(p.get("float"))}
+                if thing in shot.get("enter", {}):
+                    prop.update(enter=shot["enter"][thing], flying=staged[p["name"] + ":flying"],
+                                flyingWidth=p.get("flying_width", p["width"]))
+                item["props"].append(prop)
     return timeline
 
 

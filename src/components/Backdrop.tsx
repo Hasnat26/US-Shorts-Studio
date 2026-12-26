@@ -2,7 +2,35 @@ import React from 'react';
 import {AbsoluteFill, Img, staticFile} from 'remotion';
 
 /** A thing the story names, standing or floating in front of the painting. */
-export type Prop = {readonly src: string; readonly cx: number; readonly bottom: number; readonly width: number; readonly float?: boolean};
+export type Prop = {
+	readonly src: string; readonly cx: number; readonly bottom: number; readonly width: number; readonly float?: boolean;
+	/** "glide-right": comes in from the upper right with its `flying` picture, then lands */
+	readonly enter?: string; readonly flying?: string; readonly flyingWidth?: number;
+};
+
+const GLIDE = 45; // frames in the air (1.5 s)
+const HOP = 12;
+
+/** Where a prop is `local` frames into its scene. A glide slows as it lands, then gives a tiny hop. */
+const propAt = (p: Prop, local: number, frame: number) => {
+	const bob = p.float ? 14 * Math.sin((2 * Math.PI * frame) / 60) : 0;
+	const rest = {src: p.src, cx: p.cx, bottom: p.bottom - bob, width: p.width, tilt: 0};
+	if (p.enter !== 'glide-right' || !p.flying) return rest;
+	if (local >= GLIDE) {
+		const hop = local < GLIDE + HOP ? 18 * Math.sin((Math.PI * (local - GLIDE)) / HOP) : 0;
+		return {...rest, bottom: rest.bottom - hop};
+	}
+	const t = Math.max(0, local) / GLIDE;
+	const across = 1 - (1 - t) * (1 - t);
+	const down = (1 - Math.cos(Math.PI * t)) / 2; // later than across, so the path curves
+	return {
+		src: p.flying,
+		cx: 1280 + (p.cx - 1280) * across,
+		bottom: 900 + (p.bottom - 900) * down,
+		width: p.flyingWidth ?? p.width,
+		tilt: -8 * (1 - t),
+	};
+};
 
 type Look = {readonly weather?: string; readonly time?: string; readonly props?: readonly Prop[]};
 
@@ -109,18 +137,22 @@ export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion
 			<AbsoluteFill style={{opacity: fade}}>
 				<Weather weather={scene.weather} time={scene.time} frame={frame} />
 			</AbsoluteFill>
-			{(scene.props ?? []).map((p) => (
-				<Img
-					key={p.src}
-					src={staticFile(p.src)}
-					style={{
-						position: 'absolute',
-						left: p.cx - p.width / 2,
-						bottom: 1920 - p.bottom + (p.float ? 14 * Math.sin((2 * Math.PI * frame) / 60) : 0),
-						width: p.width,
-					}}
-				/>
-			))}
+			{(scene.props ?? []).map((p) => {
+				const at = propAt(p, frame - scene.from, frame);
+				return (
+					<Img
+						key={p.src}
+						src={staticFile(at.src)}
+						style={{
+							position: 'absolute',
+							left: at.cx - at.width / 2,
+							bottom: 1920 - at.bottom,
+							width: at.width,
+							transform: at.tilt ? `rotate(${at.tilt}deg)` : undefined,
+						}}
+					/>
+				);
+			})}
 		</AbsoluteFill>
 	);
 };
