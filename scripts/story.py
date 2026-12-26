@@ -27,6 +27,13 @@ THINGS = ("apple", "ball", "balloon", "bee", "bird", "blanket", "boat", "bridge"
           "flower", "frog", "kite", "lantern", "leaf", "nest", "puddle", "rainbow", "tree", "umbrella")
 
 
+# Things that belong in a room. A library setting marked "place": "outdoor" may not hold them.
+INDOOR = {"bed", "crib", "pillow", "blanket", "mattress", "sofa", "couch", "lamp", "nightlight", "rug", "carpet",
+          "curtain", "television", "bathtub", "sink", "toilet", "fridge", "stove", "wardrobe", "bookshelf", "stuffed",
+          "teddy"}
+OUTDOOR_BEDS = ({"flower", "bed"}, {"garden", "bed"}, {"river", "bed"})
+
+
 def load_library(root=None):
     path = (root or ROOT) / LIBRARY
     lib = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
@@ -48,10 +55,25 @@ def for_frame(library, frame):
     return {"backgrounds": backgrounds, "props": props}
 
 
+def singular(word):
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"
+    if len(word) > 4 and word.endswith(("ches", "shes", "sses", "xes")):
+        return word[:-2]
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+
+
+def tokens(text):
+    """Lowercase words in order, plurals made singular."""
+    return [singular(w) for w in re.findall(r"[a-z]+", str(text).lower().replace("leaves", "leaf"))]
+
+
 def words(text):
-    """Lowercase words with a plural "s" dropped."""
-    return {w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
-            for w in re.findall(r"[a-z]+", str(text).lower().replace("leaves", "leaf"))}
+    return set(tokens(text))
+
+
+def outdoor_settings(library):
+    return {b.get("setting") for b in library["backgrounds"] if b.get("place") == "outdoor"}
 
 
 def shows_errors(data, cast, library=None):
@@ -60,10 +82,16 @@ def shows_errors(data, cast, library=None):
     shows = data.get("shows")
     if not isinstance(shows, dict):
         return ['shows must be an object: {line id: {"setting", "weather", "time", "objects"}}.']
-    vocabulary = set(THINGS)
+    vocabulary, phrases = set(THINGS), {}  # phrases: {words in order: a library name of several words}
     for entry in library["backgrounds"] + library["props"]:
-        vocabulary |= {w for tag in entry.get("objects", []) if " " not in tag for w in words(tag)}
+        for tag in entry.get("objects", []):
+            parts = tokens(tag)
+            if len(parts) == 1:
+                vocabulary.add(parts[0])
+            elif parts:
+                phrases[tuple(parts)] = tag
     vocabulary -= words(" ".join(cast))
+    outdoor = outdoor_settings(library)
     errors, settings = [], []
     for n, line in enumerate(data.get("lines") or [], 1):
         if not isinstance(line, list) or len(line) < 3:
@@ -93,6 +121,11 @@ def shows_errors(data, cast, library=None):
                 errors.append(f"{where}: on is a list of 1 to {MAX_ON_SCREEN} of: {', '.join(cast)}.")
             elif line[1] not in on:
                 errors.append(f"{where}: {line[1]} speaks but is not in on.")
+        if setting in outdoor:
+            for thing in objects:
+                if words(thing) & INDOOR and words(thing) not in OUTDOOR_BEDS:
+                    errors.append(f"{where}: {thing!r} is an indoor thing and {setting} is outdoor; "
+                                  "use an indoor setting or change the story.")
         said = words(line[2]) - words(" ".join(absent))
         for word in sorted(said & set(WEATHER_WORDS)):
             key, ok = WEATHER_WORDS[word]
@@ -101,8 +134,34 @@ def shows_errors(data, cast, library=None):
                               f"use {' or '.join(ok)} (change the shot, not the line).")
         for word in sorted((said & vocabulary) - words(" ".join(objects)) - set(WEATHER_WORDS)):
             errors.append(f"{where}: the text says {word!r} but its shot does not list it in objects.")
+        spoken = tokens(line[2])
+        for parts, tag in phrases.items():
+            in_text = any(tuple(spoken[i:i + len(parts)]) == parts for i in range(len(spoken)))
+            if in_text and set(parts) <= said and not any(set(parts) <= words(o) for o in objects):
+                errors.append(f"{where}: the text says {tag!r} but its shot does not list it in objects.")
+        errors += mention_errors(where, line, shot, cast, words(" ".join(absent)))
     if len(settings) > MAX_SETTINGS:
         errors.append(f"Use at most {MAX_SETTINGS} settings in one Short, not {len(settings)}: {', '.join(settings)}.")
+    return errors
+
+
+def mention_errors(where, line, shot, cast, absent):
+    """Every visible thing the planner says the line names must be said by the line and be in its shot."""
+    mentions = shot.get("mentions", [])
+    if not isinstance(mentions, list) or not all(isinstance(m, str) and m.strip() for m in mentions):
+        return [f"{where}: mentions is a list of names."]
+    errors, spoken = [], words(line[2])
+    on_screen = words(" ".join(shot.get("on") or cast))
+    for mention in mentions:
+        want = words(mention)
+        if not want <= spoken:
+            errors.append(f"{where}: mentions has {mention!r} but the line does not say it.")
+            continue
+        want -= absent | set(WEATHER_WORDS)  # weather words are checked against the shot above
+        shown = any(want <= words(o) or words(o) <= want for o in shot.get("objects", []))
+        if want and not shown and not want <= on_screen and not want <= words(shot["setting"]):
+            errors.append(f"{where}: the line mentions {mention!r} but its shot does not show it; "
+                          "add it to objects (change the shot, not the line).")
     return errors
 
 

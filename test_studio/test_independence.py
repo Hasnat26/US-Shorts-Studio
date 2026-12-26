@@ -14,7 +14,7 @@ import studio  # noqa: E402
 
 CAST = {"pip": {}}
 CFG = {"cast": CAST, "llm": {}}
-SHOT = {"setting": "riverbank", "weather": "clear", "time": "day", "objects": []}
+SHOT = {"setting": "riverbank", "weather": "clear", "time": "day", "objects": [], "mentions": []}
 GOOD = {"title": "T", "description": "D", "tags": ["washing hands", "germs", "kids"],
         "lines": [["hook", "pip", "Look up!", "Look *up*!", 0.5], ["middle", "pip", "Hello.", "*Hello*", 0.5],
                   ["end", "pip", "Bye!", "*Bye*", 0]],
@@ -48,7 +48,7 @@ class PlanCase(unittest.TestCase):
 class ShotListRequiredTests(PlanCase):
     def test_a_reply_without_shows_is_sent_back_with_the_line_ids(self):
         out, sent = self.plan(without("shows"), GOOD)
-        self.assertEqual(out, GOOD)
+        self.assertEqual(out, {**GOOD, "model": "fake"})
         retry = sent[1][-1]["content"]
         self.assertIn('"shows"', retry)
         self.assertIn("hook, middle, end", retry)
@@ -130,7 +130,7 @@ class TagsNeverFailThePlanTests(PlanCase):
         for name, reply in {"bad": self.BAD, "missing": without("tags")}.items():
             with self.subTest(name):
                 out, err = self.quiet(reply, reply, reply)
-                self.assertEqual(out, without("tags"))
+                self.assertEqual(out, {**without("tags"), "model": "fake"})
                 self.assertIn("Warning: no tags saved", err)
 
     def test_a_good_story_survives_a_worse_retry(self):
@@ -138,7 +138,7 @@ class TagsNeverFailThePlanTests(PlanCase):
         for name, reply in worse.items():
             with self.subTest(name), mock.patch.object(studio, "save_raw_reply", lambda a, c: studio.ROOT / "x"):
                 out, _ = self.quiet(self.BAD, reply, reply)
-                self.assertEqual(out, without("tags"))
+                self.assertEqual(out, {**without("tags"), "model": "fake"})
 
     def test_a_good_story_survives_the_model_going_away_on_a_retry(self):
         replies = [json.dumps(self.BAD)]
@@ -150,7 +150,7 @@ class TagsNeverFailThePlanTests(PlanCase):
 
         with mock.patch.object(studio, "chat", fake_chat), mock.patch.object(studio, "list_backgrounds", lambda c: []), \
                 mock.patch.object(story, "load_library", lambda root=None: EMPTY), mock.patch("sys.stderr", io.StringIO()):
-            self.assertEqual(studio.plan(CFG, "x", studio.load_profile({})), without("tags"))
+            self.assertEqual(studio.plan(CFG, "x", studio.load_profile({})), {**without("tags"), "model": "fake"})
 
     def test_a_broken_story_still_fails(self):
         with self.assertRaises(ValueError), mock.patch("sys.stderr", io.StringIO()):
@@ -177,6 +177,77 @@ class SavedTagTests(unittest.TestCase):
         studio.write_json(draft, {**GOOD, "tags": "germs"})
         with mock.patch.object(studio, "list_backgrounds", lambda c: []):
             self.assertEqual(studio.import_draft(CFG, studio.load_profile({}), "b", draft), 2)
+
+
+PLACES = {"backgrounds": [
+    {"file": "a", "setting": "garden", "place": "outdoor", "objects": ["flower"]},
+    {"file": "b", "setting": "bedroom", "place": "indoor"}],
+    "props": [{"objects": ["stepping stone"]}, {"objects": ["firefly"]}, {"objects": ["bush"]},
+              {"objects": ["watering can"]}]}
+
+
+def errors(text, library=PLACES, cast=("pip", "mimi"), **shot):
+    shot = {"setting": "garden", "weather": "clear", "time": "day", "objects": [], **shot}
+    data = {"lines": [["hook", "pip", text, "Look!", 0.5]], "shows": {"hook": shot}}
+    return " ".join(story.shows_errors(data, {c: {} for c in cast}, library))
+
+
+class MentionTests(unittest.TestCase):
+    def test_a_mention_that_is_not_shown_is_named(self):
+        self.assertIn("'roots'", errors("Tiny roots drink.", mentions=["roots"]))
+        self.assertEqual(errors("Tiny roots drink.", mentions=["roots"], objects=["roots"]), "")
+
+    def test_a_mention_must_be_a_word_of_the_line(self):
+        self.assertIn("does not say", errors("Hello.", mentions=["soap"], objects=["soap"]))
+
+    def test_cast_weather_and_setting_count_as_shown(self):
+        self.assertEqual(errors("Mimi, rain on the garden!", weather="rain", mentions=["Mimi", "rain", "garden"]), "")
+        self.assertIn("'mimi'", errors("Hi Mimi!", mentions=["mimi"], on=["pip"]).lower())
+
+    def test_mentions_must_be_a_list_of_names(self):
+        self.assertIn("mentions", errors("Hi.", mentions="roots"))
+
+    def test_the_planner_asks_for_mentions(self):
+        data = {"lines": [["hook"]], "shows": {"hook": {"objects": []}}}
+        self.assertIn("mentions", " ".join(studio.shot_list_errors(data)))
+
+
+class TextScanTests(unittest.TestCase):
+    def test_library_names_and_their_plurals_must_be_shown(self):
+        for text, word in {"Two fireflies!": "firefly", "Green bushes.": "bush",
+                           "Hop on the stepping stones.": "stepping stone",
+                           "Fill the watering cans.": "watering can"}.items():
+            with self.subTest(text):
+                self.assertIn(repr(word), errors(text))
+                self.assertEqual(errors(text, objects=[word]), "")
+
+
+class IndoorOutdoorTests(unittest.TestCase):
+    def test_indoor_things_are_refused_outdoors(self):
+        for thing in ("cozy bed", "pillows", "blanket", "glowing nightlight", "stuffed bear"):
+            with self.subTest(thing):
+                self.assertIn("indoor", errors("Hi.", objects=[thing]))
+                self.assertEqual(errors("Hi.", objects=[thing], setting="bedroom"), "")
+
+    def test_a_flower_bed_is_outdoor(self):
+        self.assertEqual(errors("Hi.", objects=["flower bed"]), "")
+
+    def test_the_prompt_says_which_settings_are_outdoor(self):
+        with mock.patch.object(story, "load_library", lambda root=None: PLACES):
+            prompt = studio.plan_prompt({"cast": CAST}, studio.load_profile({}))
+        self.assertIn("garden (outdoor), bedroom (indoor)", prompt)
+        self.assertIn('"mentions"', prompt)
+
+
+class ModelNameTests(PlanCase):
+    def test_the_writing_model_is_saved_in_metadata(self):
+        out, _ = self.plan({**GOOD, "model": "claimed"})
+        self.assertEqual(out["model"], "fake")
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(studio, "EPISODES", Path(t) / "e"):
+            folder = studio.save_episode("a", out)
+            meta = studio.read_json(folder / "metadata.json")
+        self.assertEqual(meta["model"], "fake")
+        self.assertEqual(studio.metadata_errors(meta), [])
 
 
 if __name__ == "__main__":

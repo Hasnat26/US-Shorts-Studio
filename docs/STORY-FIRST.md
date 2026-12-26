@@ -12,6 +12,9 @@ Every video is made in this order, so nothing is narrated that is not on screen.
    line says is there. `"enter": {"blue bird": "glide-right"}` flies a listed prop in from the upper
    right (1.5 s); its library entry needs a second picture, `"flying"` (and `"flying_width"`).
    `"absent": ["rain"]` marks a word the line only denies ("No rain today").
+   `"mentions"` lists every visible thing the line names; each must be said by the line and shown by the
+   shot. The planner must write it, a hand-written draft may leave it out. A library background may carry
+   `"place": "indoor"` or `"outdoor"`; an outdoor shot cannot hold indoor things such as a bed.
 3. **Asset table.** `python scripts/studio.py shots <name>` marks each item:
    - `reuse`: it is in the library.
    - `variant`: graded in code from a clear painting (night, cloudy, rain, storm with lightning).
@@ -44,7 +47,7 @@ licence applies (the code is under this repository's MIT licence). Kept quiet fo
 Kept beside the art (git-ignored). Files are relative to `assets/`.
 
     {"backgrounds": [{"name": "riverbank", "file": "backgrounds/riverbank.jpeg", "setting": "riverbank",
-                      "weather": "clear", "time": "day", "objects": ["bridge", "flower"]}],
+                      "place": "outdoor", "weather": "clear", "time": "day", "objects": ["bridge", "flower"]}],
      "props": [{"name": "red-ball", "file": "props/red-ball.png", "objects": ["red ball"],
                 "cx": 700, "bottom": 1400, "width": 160, "float": false}]}
 

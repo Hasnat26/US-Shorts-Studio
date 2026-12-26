@@ -330,7 +330,7 @@ def metadata_errors(meta):
     if not isinstance(meta, dict):
         return ["Metadata must be a JSON object."]
     errors = []
-    allowed = {"title", "description", "tags", "thumbnail"}
+    allowed = {"title", "description", "tags", "thumbnail", "model"}
     extra = sorted(set(meta) - allowed)
     if extra:
         errors.append("Unknown metadata keys: " + ", ".join(extra) + ". Allowed: " + ", ".join(sorted(allowed)) + ".")
@@ -345,6 +345,8 @@ def metadata_errors(meta):
         errors.append("tags must be a list of strings of 1 to 30 characters.")
     elif len(tags) > 15 or sum(len(t) + (2 if " " in t else 0) for t in tags) + max(len(tags) - 1, 0) > 500:
         errors.append("Use at most 15 tags and 500 characters of tags in total.")
+    if "model" in meta and not isinstance(meta["model"], str):
+        errors.append("model must be a string.")
     thumb = meta.get("thumbnail")
     if thumb is not None:
         if not isinstance(thumb, dict) or set(thumb) - {"text", "idea"}:
@@ -446,14 +448,22 @@ def library_note(frame, backgrounds, limit=20):
     settings = list(dict.fromkeys(b["setting"] for b in library["backgrounds"] if b.get("file") and b.get("setting")))
     settings = settings or list(backgrounds or [])
     props = list(dict.fromkeys(p["objects"][0] for p in library["props"] if p.get("objects")))
-    note = f" Prefer these settings: {', '.join(settings[:limit])}." if settings else ""
+    places = {b.get("setting"): b["place"] for b in library["backgrounds"] if b.get("place")}
+    named = [f"{s} ({places[s]})" if s in places else s for s in settings[:limit]]
+    note = f" Prefer these settings: {', '.join(named)}." if settings else ""
+    if places:
+        note += " No indoor things (bed, pillow, blanket) outdoors."
     return note + (f" Prefer these objects: {', '.join(props[:limit])}." if props else "")
 
 
 def shot_list_errors(data):
     """A planned episode needs a shot list; a hand-written draft is only held to it at render time."""
-    if not isinstance(data, dict) or "shows" in data:
-        return []  # a non-object is reported by the script validator
+    if not isinstance(data, dict):
+        return []  # reported by the script validator
+    if "shows" in data:
+        shows = data["shows"] if isinstance(data["shows"], dict) else {}
+        bare = [str(k) for k, shot in shows.items() if isinstance(shot, dict) and "mentions" not in shot]
+        return [f'Add "mentions" to the shot of: {", ".join(bare)}.'] if bare else []
     ids = ", ".join(str(line[0]) for line in data.get("lines") or [] if isinstance(line, list) and line)
     return ['There is no "shows" key. Add "shows": one shot per line id (' + ids + '), each '
             '{"setting", "weather", "time", "objects"}.']
@@ -496,10 +506,12 @@ def plan_prompt(cfg, profile, poses=None, backgrounds=None):
         "Allowed speakers: " + ", ".join(cfg["cast"]) + ". "
         'Example item: ["hook", "' + next(iter(cfg["cast"])) + '", "Look up!", "Look *up*!", 0.5]'
         + pose_note
-        + '\nAlso return "shows": one shot per line id, {"setting", "weather", "time", "objects"}. '
+        + '\nAlso return "shows": one shot per line id, {"setting", "weather", "time", "objects", "mentions"}. '
           "setting: a place name; at most 3 settings." + library_note(profile["frame"], backgrounds)
         + f" weather: {'/'.join(story.WEATHER)}; time: {'/'.join(story.TIMES)}; change them only with the story, "
-          "storms stay gentle, never scary. objects: every object or creature the line says is there."
+          "storms stay gentle, never scary. objects: every object or creature the line says is there. "
+          "mentions: every visible thing the text names (objects, creatures, weather, body parts like roots), "
+          "in the text's words; each must be in objects."
         + on_note
     )
 
@@ -516,7 +528,7 @@ def plan(cfg, topic, profile=None, retries=2):
         # room for reasoning models, whose thinking counts against max_tokens and can cut the JSON short
         room = max(4096, 250 * profile["format"]["max_lines"])  # a long script with its shot list
         try:
-            content, _ = chat(cfg["llm"], messages, max_tokens=int(cfg["llm"].get("max_tokens", room)))
+            content, model = chat(cfg["llm"], messages, max_tokens=int(cfg["llm"].get("max_tokens", room)))
         except (ValueError, OSError) as e:
             if untagged is None:
                 raise
@@ -528,7 +540,7 @@ def plan(cfg, topic, profile=None, retries=2):
                         + shot_list_errors(data))
             bad_tags = tag_errors(data)
             if not problems and bad_tags:
-                untagged = data
+                untagged = {**data, "model": model}
             problems += bad_tags
         except ValueError as e:  # json.JSONDecodeError is a ValueError
             problems = ["Your reply was not one valid JSON object: " + str(e)]
@@ -536,7 +548,7 @@ def plan(cfg, topic, profile=None, retries=2):
             print(f"Attempt {attempt + 1}: reply of {len(content or '')} characters, saved to "
                   f"{saved.relative_to(ROOT)}: {reply_preview(content)}", file=sys.stderr)
         if not problems:
-            return data
+            return {**data, "model": model}
         last = attempt == retries
         print(f"Attempt {attempt + 1}: {len(problems)} problem(s)"
               + ("." if last else "; asking the model to fix them."), file=sys.stderr)
@@ -557,7 +569,7 @@ def save_episode(name, data):
     folder = EPISODES / safe_slug(name)
     folder.mkdir(parents=True, exist_ok=False)
     write_json(folder / "script.json", {k: data[k] for k in ("lines", "shows") if k in data})
-    write_json(folder / "metadata.json", {k: data[k] for k in ("title", "description", "tags") if k in data})
+    write_json(folder / "metadata.json", {k: data[k] for k in ("title", "description", "tags", "model") if k in data})
     return folder
 
 

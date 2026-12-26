@@ -31,7 +31,7 @@ def episode(lines):
 
 def planned(lines):
     """A reply the planner accepts: the script plus its shot list and tags."""
-    shot = {"setting": "garden", "weather": "clear", "time": "day", "objects": ["flower"]}
+    shot = {"setting": "garden", "weather": "clear", "time": "day", "objects": ["flower"], "mentions": []}
     return {**episode(lines), "tags": ["walk", "flowers", "river"], "shows": {line[0]: shot for line in lines}}
 
 
@@ -112,7 +112,8 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(sizes, [4096, 4096])
 
     def test_prompt_lists_backgrounds(self):
-        prompt = studio.plan_prompt({"cast": CAST}, studio.load_profile({}), POSES, LIB)
+        with mock.patch.object(studio.story, "load_library", return_value={"backgrounds": [], "props": []}):
+            prompt = studio.plan_prompt({"cast": CAST}, studio.load_profile({}), POSES, LIB)
         self.assertIn("forest-clearing, garden, riverbank", prompt)
         self.assertNotIn("seventh", prompt)  # render takes places from "shows"
         self.assertNotIn("null as the sixth item", prompt)
