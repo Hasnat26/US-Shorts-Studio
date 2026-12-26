@@ -36,7 +36,7 @@ Published Shorts: [Wash Your Hands Before You Eat!](https://youtube.com/shorts/n
 
 ## System architecture
 
-The current studio renders vertical video locally with Remotion and generates optional narration with Kokoro. The public demo works with a pre-made timeline. Private episodes and character assets stay outside Git.
+The current studio renders vertical video locally with Remotion and generates optional narration with Kokoro. The public demo works with a pre-made timeline. The finished Pip's Sunny Forest art is public in `characters/`; private episodes and private art stay outside Git.
 
 ```mermaid
 flowchart TD
@@ -73,7 +73,9 @@ flowchart TD
     class L,Y optional
 ```
 
-See [Pipeline](docs/PIPELINE.md) for the exact path from story to a public Short, [Architecture](docs/ARCHITECTURE.md) for how the vendored YouTube skills, the two bridge skills, channel profiles and the studio core fit together, [Independent studio setup](docs/STUDIO-WORKFLOW.md) for Windows commands, private cast configuration, free API caveats and YouTube OAuth, and [Pose-swap characters](docs/POSE-RIG.md) for cutting your own pose and face sheets into a talking character. The default cast is a demo; supply your own character assets before publishing.
+To make a video from a browser page instead of the terminal (topic, review the lines, render, play), see [Studio web page](docs/STUDIO-WEB.md).
+
+See [Pipeline](docs/PIPELINE.md) for the exact path from story to a public Short, [Architecture](docs/ARCHITECTURE.md) for how the vendored YouTube skills, the two bridge skills, channel profiles and the studio core fit together, [Independent studio setup](docs/STUDIO-WORKFLOW.md) for Windows commands, private cast configuration, free API caveats and YouTube OAuth, and [Pose-swap characters](docs/POSE-RIG.md) for cutting your own pose and face sheets into a talking character, and [Backgrounds per line](docs/BACKGROUNDS.md) for moving a video between painted places. The default cast is a demo; before publishing, use your own characters or the CC BY 4.0 cast (with credit).
 
 ## What it does
 
@@ -89,6 +91,10 @@ See [Pipeline](docs/PIPELINE.md) for the exact path from story to a public Short
 | Voice | `scripts/make_episode_audio.py`, `scripts/voices_example.py` | Voices a scene's `script.json` with Kokoro-82M on the CPU and trims silences. Writes `narration.wav` and a `timeline.json` with per-frame mouth envelopes. It also makes a procedural thunder sound, `"sfx:thunder"`. |
 | Frame check | `scripts/check_frames.py`, `scripts/contact_sheet.py` | Pulls frames from the final MP4 with the unsafe zones drawn in, and tiles them into one sheet. |
 | Cut-outs | `scripts/cutout.py` | Cuts a character out of a painted image with rembg (BiRefNet), keeping the soft edges, and writes a check sheet. |
+| Studio CLI | `scripts/studio.py` | `plan` (LLM) or `import` a script, then `validate`, `meta` and `render` it; also `recast`, `ping` and `channel`. |
+| Story renderer | `src/studio/Story.tsx` | Draws an episode from its timeline: cast, captions and a camera that eases to the speaker. |
+| Pose-swap characters | `scripts/sheet_cut.py`, `scripts/face_rig.py`, `src/components/PosePuppet.tsx` | Cuts painted pose and face sheets into a talking, blinking character. See [Pose-swap characters](docs/POSE-RIG.md). |
+| Private upload | `scripts/youtube_private_upload.py` | Optional YouTube Data API upload, private only, after `--confirm-upload`. |
 
 ## How to run
 
@@ -117,11 +123,18 @@ python -m venv .venv-voice
 
 On macOS or Linux, use `.venv-voice/bin/python` instead. The voice script rewrites `timeline.json` with real timings and sets `audio`, and the demo then plays `public/demo/narration.wav`.
 
+To run the checks (the image tests are skipped unless `requirements-art.txt` is installed in the Python you use):
+
+```bash
+python -m unittest discover -s test_studio
+npm run typecheck
+```
+
 ## The Pip's Sunny Forest characters
 
 [`characters/`](characters/) holds the six characters of the *Pip's Sunny Forest* children's channel,
-created by Md. Abul Hasnat: Pip, Mimi, Bruno, Tito, Grandma Owl and Ducky. Their art, pose sheets,
-cut-out PNGs and pose rigs are free to use under **CC BY 4.0**, commercially too, as long as you credit
+created by Md. Abul Hasnat: Pip, Mimi, Bruno, Tito, Grandma Owl and Ducky. Their art is free to
+use under **CC BY 4.0** (pose sheets exist for some of them; so far only Pip has a finished pose rig), commercially too, as long as you credit
 the creator. The [character bible](characters/CHARACTER_BIBLE.md) says how each one looks, sounds and
 behaves, and [characters/README.md](characters/README.md) gives the exact credit line.
 
@@ -134,14 +147,14 @@ Keep your own cast and stories in `src/private/` and `scripts/private/`. Both ar
 
 - `src/private/index.ts` registers a Root that includes the public demo plus your episodes. Run it with `npm run studio:private`.
 - `scripts/private/voices.py` holds your voice table. When it exists, `make_episode_audio.py` uses it instead of `voices_example.py`.
-- Painted cut-outs go in `public/characters/<id>/` and source art in `assets/`. Both are ignored, too.
+- Painted cut-outs go under `public/` (for the studio, `public/private/`) and source art and pose rigs in `assets/`. Both are ignored, too.
 
 ### Pre-commit guard
 
 `.githooks/pre-commit` runs `scripts/check_private.mjs` before every commit. `npm install` switches it on by setting `core.hooksPath`; you can also run it yourself with `npm run check:private`. The guard refuses a commit that stages any of the following:
 
 - anything under `src/private/`, `scripts/private/`, `assets/characters/` or `output/`
-- `CHARACTER_*`, `STORY_BACKLOG*` or `EPISODE_LOG*` files (outside the public `characters/` folder)
+- `CHARACTER_*` files outside the public `characters/` folder, and `STORY_BACKLOG*` or `EPISODE_LOG*` files anywhere
 - a `v1` folder, `*-check.png` or `calibration.png` inside `characters/`
 - `*.mp4` files
 - text containing a private character or channel name
@@ -160,6 +173,6 @@ The code depends on, but does not include, the following:
 - **[Remotion](https://www.remotion.dev)**: the video framework. **Remotion is not MIT and not open source; it is source-available under the [Remotion License](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md).** It is free for individuals, for for-profit organisations with up to 3 employees, for non-profits, and for evaluation. Larger companies need a paid company licence, and each person or company that runs this project needs the right licence for themselves. The MIT licence here covers only this repository's own code and grants no rights in Remotion. Checked against Remotion's LICENSE.md and licence FAQ on 2026-12-08; see their [licence page](https://www.remotion.dev/docs/license) for the current terms.
 - **[Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)** by hexgrad: text-to-speech model and `kokoro` package, **Apache-2.0**. Used only by the optional voice script.
 - **[rembg](https://github.com/danielgatis/rembg)** by Daniel Gatis: background removal, **MIT**. Its default model here is [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) (MIT). Used only by `scripts/cutout.py`.
-- React (MIT), TypeScript (Apache-2.0), PyTorch (BSD-style), NumPy (BSD), Pillow (MIT-CMU), soundfile (BSD) and ffmpeg (LGPL/GPL; run as an external tool).
+- React (MIT), TypeScript (Apache-2.0), PyTorch (BSD-style), NumPy (BSD), SciPy (BSD), misaki (Apache-2.0), the Google API client libraries (Apache-2.0), Pillow (MIT-CMU), soundfile (BSD) and ffmpeg (LGPL/GPL; run as an external tool).
 
 The placeholder characters, star and meadow are drawn in code in `src/demo/Art.tsx` and are covered by this repository's MIT licence.

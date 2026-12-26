@@ -123,6 +123,20 @@ class ModelReplyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             studio.extract_json("no json here")
 
+    def test_extract_json_tolerates_prose_fences_and_reports_cut_off(self):
+        obj = json.dumps(GOOD)
+        for reply in ("Here is the script:\n" + obj + "\nHope it helps {smile}",
+                      "```json\n" + obj + "\n```\nNote: {not json}",
+                      "<think>{draft: maybe}</think>" + obj,
+                      "Sure {x} then " + obj):
+            self.assertEqual(studio.extract_json(reply), GOOD, reply)
+        with self.assertRaisesRegex(ValueError, "cut off"):
+            studio.extract_json(obj[: len(obj) // 2])
+        with self.assertRaisesRegex(ValueError, "empty"):
+            studio.extract_json("<think>long thinking that never ends")
+        with self.assertRaisesRegex(ValueError, "empty"):
+            studio.extract_json(None)
+
     def test_plan_retries_with_problems(self):
         bad = json.loads(json.dumps(GOOD))
         bad["lines"][0][1] = "ghost"
@@ -133,8 +147,10 @@ class ModelReplyTests(unittest.TestCase):
             seen.append([m["content"] for m in messages])
             return next(replies)
 
-        with mock.patch.object(studio, "chat", fake_chat), mock.patch("sys.stderr", io.StringIO()):
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(studio, "ROOT", Path(t)), \
+                mock.patch.object(studio, "chat", fake_chat), mock.patch("sys.stderr", io.StringIO()):
             self.assertEqual(studio.plan(CFG, "seeds", studio.load_profile({}), retries=2), GOOD)
+            self.assertEqual((Path(t) / "src/private/plan-debug/attempt-1.txt").read_text(encoding="utf-8"), "not json")
         self.assertEqual(len(seen), 3)
         self.assertIn("speaker", seen[2][-1])
 
