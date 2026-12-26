@@ -105,6 +105,54 @@ class PropTests(unittest.TestCase):
         self.assertEqual(len(line["props"]), 1)
 
 
+class WeatherSoundTests(unittest.TestCase):
+    FPS, RATE = 30, 24000
+    # one second per line: clear, rain, storm, storm, clear
+    LINES = [{"from": i * 30, "to": i * 30 + 30, "weather": w}
+             for i, w in enumerate(("clear", "rain", "storm", "storm", "clear"))]
+
+    def track(self):
+        return story.weather_track(self.LINES, 5 * self.RATE, self.FPS, self.RATE)
+
+    def second(self, track, n):
+        return track[n * self.RATE:(n + 1) * self.RATE]
+
+    def test_silent_when_dry_and_raining_through_the_wet_lines(self):
+        t = self.track()
+        self.assertEqual(float(abs(self.second(t, 0)).max()), 0.0)
+        self.assertEqual(float(abs(t[int(4.9 * self.RATE):]).max()), 0.0)  # the rumble tail ends by 4.8 s
+        for n in (1, 2, 3):
+            self.assertGreater(float(abs(self.second(t, n)).mean()), 0.002)
+
+    def test_one_distant_rumble_as_the_storm_starts_and_everything_stays_quiet(self):
+        t = self.track()
+        loud = [float(abs(self.second(t, n)).max()) for n in range(5)]
+        self.assertGreater(loud[2], 2 * loud[1])  # thunder on the first storm line
+        self.assertLessEqual(max(loud), 0.2)      # narration peaks near 0.7
+
+    def test_the_rumble_can_be_heard_on_a_phone_speaker(self):
+        import numpy as np
+        rain_only = [{**l, "weather": "rain" if l["weather"] == "storm" else l["weather"]} for l in self.LINES]
+        rumble = self.track() - story.weather_track(rain_only, 5 * self.RATE, self.FPS, self.RATE)
+        spectrum = np.abs(np.fft.rfft(rumble)) ** 2
+        freq = np.fft.rfftfreq(len(rumble), 1 / self.RATE)
+        self.assertGreater(spectrum[freq > 100].sum() / spectrum.sum(), 0.3)  # phones drop what is below
+
+    def test_mixed_into_the_narration_only_when_it_is_wet(self):
+        import numpy as np
+        import soundfile as sf
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "narration.wav"
+            sf.write(wav, np.zeros(5 * self.RATE, dtype="float32"), self.RATE)
+            story.mix_weather(wav, self.LINES, self.FPS)
+            mixed, _ = sf.read(wav, dtype="float32")
+            self.assertEqual(len(mixed), 5 * self.RATE)
+            self.assertGreater(float(abs(mixed).max()), 0.02)
+            dry = Path(tmp) / "dry.wav"
+            story.mix_weather(dry, [{"from": 0, "to": 30, "weather": "clear"}], self.FPS)  # nothing to open
+            self.assertFalse(dry.exists())
+
+
 class PipelineTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

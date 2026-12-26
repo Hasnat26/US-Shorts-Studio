@@ -157,3 +157,51 @@ def add_shots(timeline, shows, cast, library, staged):
                 item["props"].append({"src": staged[p["name"]], "cx": p["cx"], "bottom": p["bottom"],
                                       "width": p["width"], "float": bool(p.get("float"))})
     return timeline
+
+
+def _noise(n, seed, smooth):
+    """Seeded noise, low-passed by moving averages, scaled to a peak of 1."""
+    import numpy as np
+    x = np.random.default_rng(seed).standard_normal(n)
+    for k in smooth:
+        x = np.convolve(x, np.ones(k) / k, mode="same")
+    return x / (np.abs(x).max() + 1e-9)
+
+
+def weather_track(lines, length, fps, rate):
+    """Rain under the wet lines and one distant rumble as each storm starts, for ages 3 to 6: quiet on
+    purpose (narration peaks near 0.7). Generated here, so no recording and no third-party licence.
+    lines: timeline lines with "from" (frames) and "weather"."""
+    import numpy as np
+    track = np.zeros(length, dtype=np.float32)
+    spells = []  # [start, end] in samples of each run of wet lines, pauses included
+    last = "clear"
+    for line in lines:
+        at, weather = min(length, int(line["from"] / fps * rate)), line.get("weather", "clear")
+        wet = weather in ("rain", "storm")
+        if wet and last not in ("rain", "storm"):
+            spells.append([at, length])
+        elif not wet and last in ("rain", "storm"):
+            spells[-1][1] = at
+        if weather == "storm" and last != "storm":
+            n = min(int(2.8 * rate), length - at)
+            t = np.linspace(0, 1, n)
+            swell = np.minimum(1, t / 0.2) * np.exp(-2.5 * t) * (1 - t)
+            rumble = _noise(n, 3, (60, 30)) * swell  # kept above ~100 Hz enough for a phone speaker
+            track[at:at + n] += (0.14 * rumble / (np.abs(rumble).max() + 1e-9)).astype(np.float32)
+        last = weather
+    for start, end in spells:
+        n = end - start
+        fade = np.minimum(1, np.minimum(np.arange(n), np.arange(n)[::-1]) / (0.5 * rate))
+        track[start:end] += (0.04 * _noise(n, 7, (6, 3)) * fade).astype(np.float32)
+    return track
+
+
+def mix_weather(wav, lines, fps):
+    """Add the weather sounds to the narration file; a dry episode leaves it untouched."""
+    if not any(line.get("weather") in ("rain", "storm") for line in lines):
+        return
+    import numpy as np
+    import soundfile as sf
+    voice, rate = sf.read(wav, dtype="float32")
+    sf.write(wav, np.clip(voice + weather_track(lines, len(voice), fps, rate), -1, 1), rate)

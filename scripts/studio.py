@@ -475,6 +475,7 @@ def render(cfg, name):
     run([sys.executable, "scripts/make_episode_audio.py", str(folder)], env)
     timeline = add_poses_and_mouths(read_json(folder / "timeline.json"), data["lines"], poses)
     timeline = story.add_shots(timeline, data["shows"], cfg["cast"], assets_lib, staged)
+    story.mix_weather(ROOT / "public" / slug / "narration.wav", timeline["lines"], timeline.get("fps", 30))
     props = {"timeline": timeline, "background": default_bg, "cast": {
         k: {"rig": rigs[k], **{x: v[x] for x in ("cx", "bottom", "width", "idle_default", "flap_fps") if x in v}}
         for k, v in cfg["cast"].items()
