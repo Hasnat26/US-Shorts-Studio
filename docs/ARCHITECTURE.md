@@ -74,7 +74,7 @@ flowchart TD
 | File | Written by | Read by | Shape |
 |---|---|---|---|
 | `studio.local.json` (ignored) | You | `studio.py`, upload | `llm`, `channel_profile`, `background`, `cast`, `youtube.channel_id`. Example: `config/studio.freellmapi.example.json`. |
-| `<profile dir>/profile.json` | You | `studio.py`, upload | `id`, `audience`, `language`, `made_for_kids` (required, true or false), `category_id`, `format`, `story_rules`. `format` may only be stricter than the hard limits: 16 lines, 180 characters spoken, 45 characters per caption, 3 s pause. |
+| `<profile dir>/profile.json` | You | `studio.py`, upload | `id`, `audience`, `language`, `made_for_kids` (required, true or false), `category_id`, `format`, `story_rules`. `format` may only be stricter than the hard limits: 16 lines for a `9x16` Short (48 when `frame` is `16x9`), 180 characters spoken, 45 characters per caption, 3 s pause. `frame` is `9x16` (default) or `16x9`. |
 | `<profile dir>/voice.md` | You | Copied to `~/.claude/youtube/voice.md` by `studio.py channel --activate` | The vendored `voice-template.md` layout. |
 | `src/private/drafts/NAME.json` (ignored) | `studio-episode` or you | `studio.py import` | `{"title", "description", "lines": [[id, speaker, spoken text, caption, pause_seconds, pose?, background?], ...]}`. |
 | `src/private/episodes/studio-NAME/script.json` | `plan` or `import` | `render`, voice script | `{"lines": [...]}`. |
@@ -111,7 +111,7 @@ Free models routed by `auto` vary from call to call and often ignore long instru
 - The bridge skills are short numbered steps that end in a command whose output decides what happens
   next. The model is never asked to judge its own work.
 - `llm.timeout_seconds` defaults to 120; the FreeLLMAPI example uses 180 because free providers can be slow.
-- `llm.max_tokens` (default 4096) caps each `plan` reply. Reasoning models spend part of it thinking, so a lower cap can cut the JSON short. `plan` prints every problem it sends back to the model, and saves a reply it could not read to `src/private/plan-debug/attempt-N.txt` (git-ignored).
+- `llm.max_tokens` caps each `plan` reply (default: 250 per line of the profile's `max_lines`, and at least 4096). Reasoning models spend part of it thinking, so a lower cap can cut the JSON short. `plan` prints every problem it sends back to the model, and saves a reply it could not read to `src/private/plan-debug/attempt-N.txt` (git-ignored).
 
 ## Channel data: `~/.claude/youtube/` kept, with repo-local profiles as the source
 

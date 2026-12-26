@@ -142,7 +142,7 @@ DEFAULT_PROFILE = {
 FRAMES = {"9x16": (1080, 1920), "16x9": (1920, 1080)}
 GROUND_16X9 = 900  # where standing characters' feet go in a 16x9 frame
 # the 16x9 camera zooms up to 1.05 about a point on the ground (src/lib/layout.ts), cutting this much off
-CAMERA_MARGIN_X, CAMERA_MARGIN_TOP = 54, 43
+CAMERA_MARGIN_X, CAMERA_MARGIN_TOP, CAMERA_MARGIN_BOTTOM = 54, 43, 9
 SHORT_MAX_LINES = 16
 
 
@@ -183,12 +183,13 @@ def frame_errors(data, cast, rigs, frame):
         return []
     width, height = FRAMES[frame]
     shown = {line[0]: data["shows"][line[0]].get("on") or list(cast) for line in data["lines"]}
+    seen = [name for name in cast if any(name in on for on in shown.values())]
     errors = [f"{name} has no pose rig; a 16x9 episode needs one for every character on screen."
-              for name in cast if name not in rigs and any(name in on for on in shown.values())]
+              for name in seen if name not in rigs]
     # shortcut: a flying or perched character is known only by its default pose; add a rig field if one walks too
     errors += [f"{name} stands at bottom {cast[name]['bottom']}, not on the ground line {GROUND_16X9}."
                for name, rig in rigs.items()
-               if not rig.get("perch") and rig["default_pose"] != "flying" and cast[name]["bottom"] != GROUND_16X9]
+               if name in seen and not rig.get("perch") and rig["default_pose"] != "flying" and cast[name]["bottom"] != GROUND_16X9]
     held = {}
     for n, line in enumerate(data["lines"], 1):
         speaker = line[1]
@@ -200,7 +201,7 @@ def frame_errors(data, cast, rigs, frame):
                 continue
             box = _shown_box(rig, cast[name], held.get(name) or rig["default_pose"], name == speaker)
             if box[0] < CAMERA_MARGIN_X or box[1] < CAMERA_MARGIN_TOP or box[2] > width - CAMERA_MARGIN_X \
-                    or box[3] > height:
+                    or box[3] > height - CAMERA_MARGIN_BOTTOM:
                 errors.append(f"line {n}: {name} is partly outside the frame once the camera pushes in.")
             for other, o in boxes:
                 if min(box[2], o[2]) - max(box[0], o[0]) > 20 and min(box[3], o[3]) - max(box[1], o[1]) > 20:
@@ -232,6 +233,9 @@ def load_profile(cfg):
             raise ValueError("Unknown or invalid format setting: " + key)
         if key != "min_lines" and value > HARD[key]:
             raise ValueError(f"format.{key} may be at most {HARD[key]}.")
+    frame = prof.get("frame", "9x16")
+    if frame == "9x16" and fmt["max_lines"] > SHORT_MAX_LINES:
+        raise ValueError(f"format.max_lines may be at most {SHORT_MAX_LINES} for a 9x16 Short.")
     if not 1 <= fmt["min_lines"] <= fmt["max_lines"]:
         raise ValueError("format.min_lines must be between 1 and max_lines.")
     rules = prof.get("story_rules", [])

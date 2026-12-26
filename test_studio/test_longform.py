@@ -1,4 +1,7 @@
 """Long-form 16:9 episodes: length, frame size, wide art, who is on screen and where they stand."""
+import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest import mock
 
@@ -172,6 +175,37 @@ class GlideWidthTests(unittest.TestCase):
         lib = {"backgrounds": [], "props": [{"name": "bird", "width": 200, "flying_width": 300,
                                              "wide": {"cx": 1, "bottom": 2, "width": 100}}]}
         self.assertEqual(story.for_frame(lib, "16x9")["props"][0]["flying_width"], 150)
+
+
+class ShortCapTests(unittest.TestCase):
+    def load(self, **profile):
+        with tempfile.NamedTemporaryFile("w", suffix=".json", dir=studio.ROOT, delete=False) as f:
+            json.dump({"id": "x", "made_for_kids": True, "category_id": "27", **profile}, f)
+        try:
+            return studio.load_profile({"channel_profile": Path(f.name).name})
+        finally:
+            Path(f.name).unlink()
+
+    def test_a_short_profile_cannot_ask_for_more_than_16_lines(self):
+        with self.assertRaisesRegex(ValueError, "16"):
+            self.load(format={"max_lines": 17})
+        self.assertEqual(self.load(format={"max_lines": 16})["format"]["max_lines"], 16)
+        self.assertEqual(self.load(frame="16x9", format={"max_lines": 40})["format"]["max_lines"], 40)
+
+
+class BottomAndCastTests(unittest.TestCase):
+    def errors(self, cast, rigs, on):
+        return " ".join(studio.frame_errors(draft(("Hi.", shot(on=on))), cast, rigs, "16x9"))
+
+    def test_the_camera_push_cuts_the_bottom_edge_too(self):
+        def flying(bottom):  # a flying character has no ground line to hold it up
+            return self.errors({"ducky": {"cx": 500, "bottom": bottom, "width": 300}}, {"ducky": FLAP_RIG}, ["ducky"])
+        self.assertIn("outside", flying(1075))
+        self.assertEqual(flying(1071), "")
+
+    def test_someone_never_on_screen_needs_no_ground_line(self):
+        cast = {"ducky": {"cx": 500, "bottom": 900, "width": 300}, "bruno": {"cx": 1300, "bottom": 1420, "width": 300}}
+        self.assertEqual(self.errors(cast, {"ducky": RIG, "bruno": RIG}, ["ducky"]), "")
 
 
 if __name__ == "__main__":
