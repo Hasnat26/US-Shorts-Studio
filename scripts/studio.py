@@ -439,29 +439,33 @@ def chat(llm, messages, max_tokens=1400):
     return reply["choices"][0]["message"]["content"] or "", reply.get("model", model)
 
 
-def library_note(frame, limit=20):
-    """Where a shot should happen and what it should hold, taken from the art that already exists."""
+def library_note(frame, backgrounds, limit=20):
+    """Where a shot should happen and what it should hold, from the art that exists. Without library
+    settings, the background names stand in for them."""
     library = story.for_frame(story.load_library(), frame)
     settings = list(dict.fromkeys(b["setting"] for b in library["backgrounds"] if b.get("file") and b.get("setting")))
+    settings = settings or list(backgrounds or [])
     props = list(dict.fromkeys(p["objects"][0] for p in library["props"] if p.get("objects")))
     note = f" Prefer these settings: {', '.join(settings[:limit])}." if settings else ""
-    return note + (f" Prefer these objects: {', '.join(props[:limit])}." if props else ""), bool(settings)
+    return note + (f" Prefer these objects: {', '.join(props[:limit])}." if props else "")
 
 
-def plan_errors(data):
-    """What a freshly planned episode needs on top of a valid script: a shot list and tags."""
-    if not isinstance(data, dict):
-        return []  # reported by the script validator
-    errors = []
-    if "shows" not in data:
-        ids = ", ".join(str(line[0]) for line in data.get("lines") or [] if isinstance(line, list) and line)
-        errors.append('There is no "shows" key. Add "shows": one shot per line id (' + ids + '), each '
-                      '{"setting", "weather", "time", "objects"}.')
-    tags = data.get("tags")
-    if not isinstance(tags, list) or not 3 <= len(tags) <= 5 or not all(plain_tag(t) for t in tags):
-        errors.append("tags must be a list of 3 to 5 plain words or short phrases, no # or punctuation, "
-                      "each under 30 characters.")
-    return errors
+def shot_list_errors(data):
+    """A planned episode needs a shot list; a hand-written draft is only held to it at render time."""
+    if not isinstance(data, dict) or "shows" in data:
+        return []  # a non-object is reported by the script validator
+    ids = ", ".join(str(line[0]) for line in data.get("lines") or [] if isinstance(line, list) and line)
+    return ['There is no "shows" key. Add "shows": one shot per line id (' + ids + '), each '
+            '{"setting", "weather", "time", "objects"}.']
+
+
+def tag_errors(data):
+    """Tags are wanted but optional: the planner asks again, then keeps the story without them."""
+    tags = data.get("tags") if isinstance(data, dict) else None
+    if isinstance(tags, list) and 3 <= len(tags) <= 5 and all(plain_tag(t) for t in tags):
+        return []
+    return ["tags must be a list of 3 to 5 plain words or short phrases, no # or punctuation, "
+            "each under 30 characters."]
 
 
 def plain_tag(tag):
@@ -475,17 +479,10 @@ def plan_prompt(cfg, profile, poses=None, backgrounds=None):
     pose_note = "".join(
         f" {who} can also take a pose: add it as a sixth item, one of: {', '.join(names)}."
         for who, names in (poses or {}).items())
-    if backgrounds:
-        pose_note += (
-            " Each scene takes place somewhere: add the place as a seventh item on the first line and on every "
-            "line where the story moves to a new place, one of: " + ", ".join(backgrounds) + ". "
-            "Lines without it stay in the same place. Pick the place that fits what is said, and change "
-            "place only when the story moves. When such a line has no pose, use null as the sixth item.")
     wide = profile["frame"] == "16x9"
     kind = "landscape YouTube episode" if wide else "vertical YouTube Short"
     on_note = (' Each shot also has "on": the 1 to 4 speakers drawn during that line, the line\'s speaker '
                "among them.") if wide else ""
-    library, has_settings = library_note(profile["frame"])
     return (
         f"Write an original script for one {kind} for {profile['audience']}, "
         f"in {profile['language']}. " + " ".join(profile.get("story_rules", [])) + " "
@@ -499,12 +496,10 @@ def plan_prompt(cfg, profile, poses=None, backgrounds=None):
         "Allowed speakers: " + ", ".join(cfg["cast"]) + ". "
         'Example item: ["hook", "' + next(iter(cfg["cast"])) + '", "Look up!", "Look *up*!", 0.5]'
         + pose_note
-        + '\nAlso return a key "shows": an object with one shot per line id, {"setting", "weather", "time", '
-          '"objects"}. setting is a place name; use at most 3 settings'
-        + ("" if has_settings else ", and prefer the places listed above") + "." + library + " "
-          f"weather is one of {', '.join(story.WEATHER)} and time one of {', '.join(story.TIMES)}; change them "
-          "only when the story does, and keep any storm gentle, never scary. objects names every object or "
-          "creature the line says is there (bird, ball, umbrella)."
+        + '\nAlso return "shows": one shot per line id, {"setting", "weather", "time", "objects"}. '
+          "setting: a place name; at most 3 settings." + library_note(profile["frame"], backgrounds)
+        + f" weather: {'/'.join(story.WEATHER)}; time: {'/'.join(story.TIMES)}; change them only with the story, "
+          "storms stay gentle, never scary. objects: every object or creature the line says is there."
         + on_note
     )
 
@@ -516,15 +511,25 @@ def plan(cfg, topic, profile=None, retries=2):
     backgrounds = list_backgrounds(cfg)
     messages = [{"role": "system", "content": plan_prompt(cfg, profile, poses, backgrounds)},
                 {"role": "user", "content": topic}]
-    problems = []
+    problems, untagged = [], None  # untagged: the latest good story whose tags were not
     for attempt in range(retries + 1):
         # room for reasoning models, whose thinking counts against max_tokens and can cut the JSON short
         room = max(4096, 250 * profile["format"]["max_lines"])  # a long script with its shot list
-        content, _ = chat(cfg["llm"], messages, max_tokens=int(cfg["llm"].get("max_tokens", room)))
+        try:
+            content, _ = chat(cfg["llm"], messages, max_tokens=int(cfg["llm"].get("max_tokens", room)))
+        except (ValueError, OSError) as e:
+            if untagged is None:
+                raise
+            print(f"Attempt {attempt + 1}: {e}", file=sys.stderr)
+            break
         try:
             data = extract_json(content)
             problems = (episode_errors(data, cfg["cast"], profile["format"], poses, backgrounds)
-                        + plan_errors(data))
+                        + shot_list_errors(data))
+            bad_tags = tag_errors(data)
+            if not problems and bad_tags:
+                untagged = data
+            problems += bad_tags
         except ValueError as e:  # json.JSONDecodeError is a ValueError
             problems = ["Your reply was not one valid JSON object: " + str(e)]
             saved = save_raw_reply(attempt + 1, content)
@@ -542,6 +547,9 @@ def plan(cfg, topic, profile=None, retries=2):
         messages += [{"role": "assistant", "content": content},
                      {"role": "user", "content": "Fix these problems and return the whole corrected JSON object only:\n- "
                       + "\n- ".join(problems)}]
+    if untagged is not None:
+        print("Warning: no tags saved; the model did not give usable ones. The story is kept.", file=sys.stderr)
+        return {k: v for k, v in untagged.items() if k != "tags"}
     raise ValueError("The model's script still fails validation: " + " ".join(problems))
 
 

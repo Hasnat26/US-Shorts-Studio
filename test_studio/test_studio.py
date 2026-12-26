@@ -150,7 +150,8 @@ class ModelReplyTests(unittest.TestCase):
             return next(replies)
 
         with tempfile.TemporaryDirectory() as t, mock.patch.object(studio, "ROOT", Path(t)), \
-                mock.patch.object(studio, "chat", fake_chat), mock.patch("sys.stderr", io.StringIO()):
+                mock.patch.object(studio, "chat", fake_chat), mock.patch("sys.stderr", io.StringIO()), \
+                mock.patch.object(studio.story, "load_library", return_value={"backgrounds": [], "props": []}):
             self.assertEqual(studio.plan(CFG, "seeds", studio.load_profile({}), retries=2), PLANNED)
             self.assertEqual((Path(t) / "src/private/plan-debug/attempt-1.txt").read_text(encoding="utf-8"), "not json")
         self.assertEqual(len(seen), 3)

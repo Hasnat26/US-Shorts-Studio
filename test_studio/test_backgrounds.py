@@ -102,6 +102,7 @@ class ScriptTests(unittest.TestCase):
 
         err = io.StringIO()
         with mock.patch.object(studio, "chat", fake_chat), mock.patch.object(studio, "cast_poses", return_value=POSES), \
+                mock.patch.object(studio.story, "load_library", return_value={"backgrounds": [], "props": []}), \
                 mock.patch("sys.stderr", err), tempfile.TemporaryDirectory() as t, mock.patch.object(studio, "ROOT", Path(t)):
             with self.assertRaises(ValueError):
                 studio.plan(cfg, "a walk", studio.load_profile({}), retries=1)
@@ -113,8 +114,8 @@ class ScriptTests(unittest.TestCase):
     def test_prompt_lists_backgrounds(self):
         prompt = studio.plan_prompt({"cast": CAST}, studio.load_profile({}), POSES, LIB)
         self.assertIn("forest-clearing, garden, riverbank", prompt)
-        self.assertIn("null as the sixth item", prompt)
-        self.assertNotIn("seventh", studio.plan_prompt({"cast": CAST}, studio.load_profile({}), POSES, []))
+        self.assertNotIn("seventh", prompt)  # render takes places from "shows"
+        self.assertNotIn("null as the sixth item", prompt)
 
     def test_plan_sends_library_to_model_and_validator(self):
         cfg = {"cast": CAST, "backgrounds": LIB, "llm": {}}
@@ -122,7 +123,8 @@ class ScriptTests(unittest.TestCase):
         bad["lines"][2][6] = "beach"
         replies = iter([json.dumps(bad), json.dumps(planned(LINES))])
         with mock.patch.object(studio, "chat", side_effect=lambda *a, **k: (next(replies), "m")) as chat, \
-                mock.patch.object(studio, "cast_poses", return_value=POSES), mock.patch("sys.stderr"):
+                mock.patch.object(studio, "cast_poses", return_value=POSES), mock.patch("sys.stderr"), \
+                mock.patch.object(studio.story, "load_library", return_value={"backgrounds": [], "props": []}):
             out = studio.plan(cfg, "a walk", studio.load_profile({}))
         self.assertEqual(out["lines"][2][6], "riverbank")
         self.assertIn("garden", chat.call_args_list[0][0][1][0]["content"])

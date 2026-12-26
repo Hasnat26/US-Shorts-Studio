@@ -1,4 +1,5 @@
 """Planner independence: a shot list is required, the library is offered, and tags are written."""
+import io
 import json
 from pathlib import Path
 import sys
@@ -74,12 +75,12 @@ class LibraryInPromptTests(unittest.TestCase):
         prompt = self.prompt(LIB)
         self.assertIn("Prefer these settings: riverbank, garden.", prompt)
         self.assertIn("Prefer these objects: red ball.", prompt)
-        self.assertNotIn("prefer the places listed above", prompt)
+        self.assertNotIn("forest-clearing", prompt)
 
     def test_without_a_library_the_prompt_is_as_before(self):
         prompt = self.prompt(EMPTY)
-        self.assertIn("prefer the places listed above", prompt)
-        self.assertNotIn("Prefer these", prompt)
+        self.assertIn("Prefer these settings: forest-clearing.", prompt)
+        self.assertNotIn("Prefer these objects", prompt)
 
     def test_16x9_offers_only_what_has_wide_art(self):
         lib = {"backgrounds": [LIB["backgrounds"][0], {**LIB["backgrounds"][2], "wide": "w.png"}],
@@ -114,6 +115,46 @@ class TagTests(PlanCase):
         tags = ["x" * 29, "children's song", "hand-washing", "হাত ধোয়া"]
         out, _ = self.plan({**GOOD, "tags": tags})
         self.assertEqual(out["tags"], tags)
+
+
+class TagsNeverFailThePlanTests(PlanCase):
+    BAD = {**GOOD, "tags": ["#germs"]}
+
+    def quiet(self, *replies):
+        err = io.StringIO()
+        with mock.patch("sys.stderr", err):
+            out, _ = self.plan(*replies)
+        return out, err.getvalue()
+
+    def test_bad_or_missing_tags_are_dropped_with_a_warning(self):
+        for name, reply in {"bad": self.BAD, "missing": without("tags")}.items():
+            with self.subTest(name):
+                out, err = self.quiet(reply, reply, reply)
+                self.assertEqual(out, without("tags"))
+                self.assertIn("Warning: no tags saved", err)
+
+    def test_a_good_story_survives_a_worse_retry(self):
+        worse = {"not json": "oops", "broken story": {**GOOD, "lines": []}}
+        for name, reply in worse.items():
+            with self.subTest(name), mock.patch.object(studio, "save_raw_reply", lambda a, c: studio.ROOT / "x"):
+                out, _ = self.quiet(self.BAD, reply, reply)
+                self.assertEqual(out, without("tags"))
+
+    def test_a_good_story_survives_the_model_going_away_on_a_retry(self):
+        replies = [json.dumps(self.BAD)]
+
+        def fake_chat(llm, messages, max_tokens=1400):
+            if replies:
+                return replies.pop(), "fake"
+            raise ValueError("LLM request failed")
+
+        with mock.patch.object(studio, "chat", fake_chat), mock.patch.object(studio, "list_backgrounds", lambda c: []), \
+                mock.patch.object(story, "load_library", lambda root=None: EMPTY), mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(studio.plan(CFG, "x", studio.load_profile({})), without("tags"))
+
+    def test_a_broken_story_still_fails(self):
+        with self.assertRaises(ValueError), mock.patch("sys.stderr", io.StringIO()):
+            self.plan(without("shows"), without("shows"))
 
 
 class SavedTagTests(unittest.TestCase):
