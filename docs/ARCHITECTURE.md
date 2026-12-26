@@ -152,5 +152,5 @@ This keeps several channels (made for kids or not) side by side without touching
    quality. Human review of every script and every MP4 stays required, above all for children.
 5. The vendored hook rules are written for adult creator channels. For a made-for-kids channel the
    profile's `story_rules` and `voice.md` must say which rules do not apply, as the example does.
-6. The renderer still uses one background and fixed character positions per episode.
+6. A line can switch the background, but each character keeps one fixed position for the whole episode.
 7. Remotion's licence is not MIT; see the README before commercial use by a larger company.
