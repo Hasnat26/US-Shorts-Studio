@@ -16,6 +16,11 @@ that pose's PNG, and how big that head is there compared with head-rest.png. "ro
 patches (degrees), "mouth_offset" / "eyes_offset" nudge one patch in pose pixels, and
 "manual": true keeps build from overwriting that pose's numbers. "lift" raises the pose off
 the ground (fraction of its height), for a jump. "shake": true shakes the camera on that pose.
+"flap": ["flap-up", "flap-down"] makes a pose loop through other poses' PNGs (wing frames) for as
+long as the character holds it, "flap_fps" frames a second (default 6, three wing beats). build
+pins the head: every frame gets its face anchor (place, size and tilt) by matching the flapping
+pose's own head, and the renderer lines each frame up on it, so the head stays put. Frames loop only
+while the character is not speaking; on its own lines it shows the still pose and talks.
 
 Patch placement (the renderer uses the same formula):
   centre = face_xy + R(rot) * (patch_centre - ref) * scale + offset;  size = patch_size * scale
@@ -101,6 +106,18 @@ def rig_errors(rig, base=None):
         for key in ("manual", "shake"):
             if key in p and not isinstance(p[key], bool):
                 errors.append(f"{where}: {key} must be true or false.")
+        if "flap" in p:
+            fl = p["flap"]
+            if not (isinstance(fl, list) and 2 <= len(fl) <= 8 and all(isinstance(x, str) for x in fl)):
+                errors.append(f"{where}: flap must be a list of 2 to 8 pose names.")
+            else:
+                for x in fl:
+                    if x not in poses:
+                        errors.append(f"{where}: flap frame {x} is not one of the poses.")
+                    elif isinstance(poses[x], dict) and "flap" in poses[x]:
+                        errors.append(f"{where}: flap frame {x} must not flap itself.")
+        if not num(p.get("flap_fps", 10)) or not 1 <= p.get("flap_fps", 10) <= 30:
+            errors.append(f"{where}: flap_fps must be 1 to 30.")
     if rig.get("default_pose") not in poses:
         errors.append("default_pose must be one of the poses: " + ", ".join(poses) + ".")
     return errors
@@ -381,8 +398,49 @@ def eye_offset(pose_gray, ref_gray, parts, pose):
     return [round(float(cx - x), 1), round(float(cy - y), 1)]
 
 
-def build(cut, pose_names, default=None, lift=None, shake=()):
+def flap_frames(rig):
+    """Names of poses used only as flap frames; a script cannot pick them as a pose."""
+    return {x for p in rig["poses"].values() for x in p.get("flap", [])}
+
+
+def pin_flap_frames(cut, poses, parts, report):
+    """Give every flap frame the face of the flapping pose's own head, found by matching that head.
+
+    Matching the pose's painted head is far steadier than matching the face sheet in each frame, and
+    it keeps the head still when the character switches between flapping (idle) and the still pose
+    (speaking). Frames marked "manual" keep their numbers.
+    """
+    hw, hh = parts["head"]["w"], parts["head"]["h"]
+    rx, ry = parts["ref"]
+    for name, p in poses.items():
+        frames = p.get("flap") or []
+        if len(frames) < 2:
+            continue
+        first = p
+        fx, fy, s = first["face"]
+        ref_gray = _gray(Image.open(cut / first["file"]).convert("RGBA"))
+        x0, y0 = max(0, round(fx - rx * s)), max(0, round(fy - ry * s))
+        x1, y1 = min(ref_gray.shape[1], round(fx + (hw - rx) * s)), min(ref_gray.shape[0], round(fy + (hh - ry) * s))
+        tpl = ref_gray[y0:y1, x0:x1]
+        dx, dy = fx - (x0 + x1) / 2, fy - (y0 + y1) / 2  # face point relative to the template centre
+        for other in frames:
+            q = poses.get(other)
+            if q is None or q.get("manual") or other == name:
+                continue
+            gray = _gray(Image.open(cut / q["file"]).convert("RGBA"))
+            score, k, r, cx, cy = match(gray, tpl, np.linspace(0.94, 1.06, 7), (-4, -2, 0, 2, 4))
+            q["face"] = [round(float(cx + dx * k), 1), round(float(cy + dy * k), 1), round(float(s * k), 3)]
+            q["rot"] = round(float(first.get("rot", 0) - r), 1)  # PIL turns counter-clockwise, CSS clockwise
+            report.append(f"{other}: head pinned to {name}: moved ({q['face'][0] - fx:+.0f}, "
+                          f"{q['face'][1] - fy:+.0f}) px, size x{k:.2f}, tilt {q['rot'] - first.get('rot', 0):+.0f}"
+                          f" deg, match {score:.2f}" + ("  <- check this one" if score < 0.6 else ""))
+
+
+def build(cut, pose_names, default=None, lift=None, shake=(), flap=None):
+    """flap = {"flying": ["flap-up", "flap-down"]}: the frames are found like poses and looped on that pose."""
     cut = Path(cut)
+    flap = flap or {}
+    pose_names = list(pose_names) + [x for frames in flap.values() for x in frames if x not in pose_names]
     parts, images, ref_gray = face_parts(cut)
     for name, img in images.items():
         img.save(cut / name)
@@ -399,22 +457,27 @@ def build(cut, pose_names, default=None, lift=None, shake=()):
         prev = old.get("poses", {}).get(name, {})
         if prev.get("manual"):
             poses[name] = {**prev, "file": f"{name}.png", "w": img.width, "h": img.height}
+            if name in flap:
+                poses[name]["flap"] = list(flap[name])
             report.append(f"{name}: kept your manual anchor")
             continue
         f = find_face(_gray(img), tpl)
         p = {"file": f"{name}.png", "w": img.width, "h": img.height,
              "face": [round(f["x"], 1), round(f["y"], 1), round(f["scale"], 3)], "rot": round(f["rot"], 1)}
         p["eyes_offset"] = eye_offset(_gray(img), ref_gray, parts, p)
-        for key in ("mouth_offset", "eyes_offset", "lift", "shake"):
+        for key in ("mouth_offset", "eyes_offset", "lift", "shake", "flap", "flap_fps"):
             if key in prev:
                 p[key] = prev[key]
         if lift and name in lift:
             p["lift"] = lift[name]
         if name in shake:
             p["shake"] = True
+        if name in flap:
+            p["flap"] = list(flap[name])
         poses[name] = p
         report.append(f"{name}: face at ({p['face'][0]:.0f}, {p['face'][1]:.0f}) scale {p['face'][2]:.2f} "
                       f"tilt {p['rot']:.0f} match {f['score']:.2f}" + ("  <- check this one" if f["score"] < 0.3 else ""))
+    pin_flap_frames(cut, poses, parts, report)
     rig = {"version": 1, "default_pose": default or pose_names[0], "head": parts["head"], "ref": parts["ref"],
            "mouth": parts["mouth"], "eyes": parts["eyes"], "poses": poses}
     errors = rig_errors(rig, cut)
@@ -462,18 +525,56 @@ def calibration(cut, rig):
             k = tile_h / t.height
             tiles.append(t.convert("RGB").resize((max(1, round(t.width * k)), tile_h), Image.LANCZOS))
         row = Image.new("RGB", (sum(t.width + 12 for t in tiles) + 160, tile_h + 12), (255, 255, 255))
-        ImageDraw.Draw(row).text((8, 8), name, fill=(0, 0, 0))
+        label = name + ("\nflaps: " + ", ".join(p["flap"]) if p.get("flap") else "")
+        if name in flap_frames(rig):
+            label += "\n(flap frame)"
+        ImageDraw.Draw(row).text((8, 8), label, fill=(0, 0, 0))
         x = 160
         for t in tiles:
             row.paste(t, (x, 6))
             x += t.width + 12
         rows.append(row)
+    for name, p in rig["poses"].items():
+        if p.get("flap"):
+            rows.append(_flap_check(cut, rig, name, tile_h))
     sheet = Image.new("RGB", (max(r.width for r in rows), sum(r.height for r in rows)), (255, 255, 255))
     y = 0
     for r in rows:
         sheet.paste(r, (0, y))
         y += r.height
     return sheet
+
+
+def _flap_check(cut, rig, name, tile_h):
+    """One row: the flap frames laid over each other as the renderer lines them up. One sharp head = pinned."""
+    from PIL import ImageDraw
+    first = rig["poses"][name]
+    frames = [first] + [rig["poses"][f] for f in first["flap"] if f != name]
+    s0, rot0 = first["face"][2], first.get("rot", 0)
+    size = 1400
+    canvas = Image.new("RGBA", (size, size), (255, 255, 255, 255))
+    lines = []
+    for q in frames:
+        im = Image.open(cut / q["file"]).convert("RGBA")
+        k = s0 / q["face"][2]
+        im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+        fx, fy = q["face"][0] * k, q["face"][1] * k
+        spin = rot0 - q.get("rot", 0)  # the renderer turns the frame by this (clockwise) about the face
+        if spin:
+            im = im.rotate(-spin, resample=Image.BICUBIC, center=(fx, fy))
+        faded = im.copy()
+        faded.putalpha(im.getchannel("A").point(lambda a: a // 2))
+        canvas.alpha_composite(faded, (round(size / 2 - fx), round(size / 2 - fy)))
+        lines.append(f"{q['file']}: face ({q['face'][0] - first['face'][0]:+.0f}, {q['face'][1] - first['face'][1]:+.0f}) "
+                     f"x{q['face'][2] / s0:.2f} tilt {q.get('rot', 0) - rot0:+.0f}")
+    box = canvas.getbbox() or (0, 0, size, size)
+    tile = canvas.crop(box).convert("RGB")
+    tile = tile.resize((max(1, round(tile.width * tile_h / tile.height)), tile_h), Image.LANCZOS)
+    row = Image.new("RGB", (tile.width + 420, tile_h + 12), (255, 255, 255))
+    ImageDraw.Draw(row).text((8, 8), f"{name}: flap frames overlaid\n(one sharp head = pinned)\n"
+                             + "\n".join(lines), fill=(0, 0, 0))
+    row.paste(tile, (420, 6))
+    return row
 
 
 def main(argv=None):
@@ -485,6 +586,8 @@ def main(argv=None):
     b.add_argument("--default")
     b.add_argument("--lift", default="", help="raise poses off the ground, e.g. jumping=0.06 (fraction of height)")
     b.add_argument("--shake", default="", help="comma-separated poses that shake the camera, e.g. surprised")
+    b.add_argument("--flap", action="append", default=[],
+                   help="loop wing frames on a pose, e.g. flying=flap-up,flap-down (repeat for more poses)")
     pv = sub.add_parser("preview")
     pv.add_argument("cut_dir")
     a = ap.parse_args(argv)
@@ -496,7 +599,13 @@ def main(argv=None):
                 pose, _, value = item.partition("=")
                 lift[pose.strip()] = float(value)
             shake = [x.strip() for x in a.shake.split(",") if x.strip()]
-            for line in build(a.cut_dir, names, a.default, lift, shake):
+            flap = {}
+            for item in a.flap:
+                pose, _, frames = item.partition("=")
+                flap[pose.strip()] = [x.strip() for x in frames.split(",") if x.strip()]
+                if pose.strip() not in names:
+                    raise ValueError(f"--flap {pose.strip()}: that pose is not in --poses.")
+            for line in build(a.cut_dir, names, a.default, lift, shake, flap):
                 print(line)
         else:
             rig = load_rig(Path(a.cut_dir) / "rig.json")

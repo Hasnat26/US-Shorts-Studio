@@ -49,6 +49,10 @@ def load_config(path=None):
             raise ValueError("Each character needs a rig and position.")
         if isinstance(c["rig"], dict) and "pose_rig" in c["rig"]:
             pose_rig_path(c["rig"]["pose_rig"])
+        if "idle_default" in c and not isinstance(c["idle_default"], bool):
+            raise ValueError(f"cast.{name}.idle_default must be true or false.")
+        if "flap_fps" in c and not (type(c["flap_fps"]) in (int, float) and 1 <= c["flap_fps"] <= 30):
+            raise ValueError(f"cast.{name}.flap_fps must be a number from 1 to 30.")
     return cfg
 
 
@@ -69,8 +73,50 @@ def cast_poses(cast):
     for name, c in cast.items():
         rig = c.get("rig") if isinstance(c, dict) else None
         if isinstance(rig, dict) and "pose_rig" in rig:
-            out[name] = list(face_rig.load_rig(pose_rig_path(rig["pose_rig"]))["poses"])
+            loaded = face_rig.load_rig(pose_rig_path(rig["pose_rig"]))
+            frames = face_rig.flap_frames(loaded)
+            out[name] = [p for p in loaded["poses"] if p not in frames]  # flap frames are not poses to pick
     return out
+
+
+BG_DIR = "assets/backgrounds"
+BG_EXTS = (".png", ".jpg", ".jpeg", ".webp")
+
+
+def list_backgrounds(cfg, root=None):
+    """Names of the background library: config "backgrounds" (a list of names) or every image in assets/backgrounds/."""
+    names = cfg.get("backgrounds")
+    if names is None:
+        folder = (root or ROOT) / BG_DIR
+        names = sorted(f.stem for f in folder.iterdir()
+                       if f.is_file() and f.suffix.lower() in BG_EXTS) if folder.is_dir() else []
+        names = [n for n in names if SLUG.fullmatch(n)]
+    if not isinstance(names, list) or not all(isinstance(n, str) and SLUG.fullmatch(n) for n in names) \
+            or len(set(names)) != len(names):
+        raise ValueError("backgrounds must be a list of unique lowercase names such as forest-clearing.")
+    return names
+
+
+def background_file(name, root=None):
+    """The image for a library background: assets/backgrounds/<name>.png (or .jpg, .jpeg, .webp)."""
+    if not isinstance(name, str) or not SLUG.fullmatch(name):
+        raise ValueError("Invalid background name.")
+    folder = (root or ROOT) / BG_DIR
+    found = sorted(f for f in folder.iterdir() if f.stem == name and f.suffix.lower() in BG_EXTS
+                   and f.is_file()) if folder.is_dir() else []
+    if found:
+        return found[0]
+    raise ValueError(f"Background {name!r} has no image; put {BG_DIR}/{name}.png in place.")
+
+
+def line_pose(line):
+    """The pose of a script line (sixth item), or None."""
+    return line[5] if len(line) > 5 and line[5] else None
+
+
+def line_background(line):
+    """The background a script line switches to (seventh item), or None."""
+    return line[6] if len(line) > 6 and line[6] else None
 
 
 # Hard limits the renderer and voice script accept. A channel profile can only be stricter.
@@ -127,13 +173,15 @@ def load_profile(cfg):
     return prof
 
 
-def episode_errors(data, cast, fmt=None, poses=None):
+def episode_errors(data, cast, fmt=None, poses=None, backgrounds=None):
     """Every problem in a draft, worded so a model can fix it. Empty list means valid.
 
     A line may carry a sixth item, the speaker's pose, when the speaker has a pose rig
-    (poses = {speaker: [pose names]}).
+    (poses = {speaker: [pose names]}), and a seventh, the background it switches to (one of
+    backgrounds). The sixth item may be null when a line changes the background but not the pose.
     """
     poses = poses or {}
+    backgrounds = backgrounds or []
     fmt = fmt or HARD
     if not isinstance(data, dict):
         return ["The top level must be a JSON object with title, description and lines."]
@@ -150,17 +198,29 @@ def episode_errors(data, cast, fmt=None, poses=None):
     seen = set()
     for n, line in enumerate(lines, 1):
         where = f"line {n}"
-        if not isinstance(line, list) or len(line) not in (5, 6):
+        if not isinstance(line, list) or len(line) not in (5, 6, 7):
             errors.append(f"{where} must be [id, speaker, spoken text, caption, pause_seconds] "
-                          "with an optional sixth item, the pose.")
+                          "with an optional sixth item, the pose, and seventh, the background.")
             continue
         ident, speaker, text, caption, pause = line[:5]
-        if len(line) == 6:
+        if len(line) >= 6 and line[5] not in (None, ""):
             allowed = poses.get(speaker)
-            if not allowed:
-                errors.append(f"{where}: {json.dumps(speaker)} has no poses; drop the sixth item.")
+            if not allowed and line[5] in backgrounds and len(line) == 6:
+                errors.append(f"{where}: {json.dumps(line[5])} is a place, not a pose; put it as the seventh "
+                              "item and use null as the sixth.")
+            elif not allowed:
+                errors.append(f"{where}: {json.dumps(speaker)} has no poses; "
+                              + ("use null as the sixth item." if len(line) == 7 else "drop the sixth item."))
+            elif line[5] in backgrounds and line[5] not in allowed:
+                errors.append(f"{where}: {json.dumps(line[5])} is a place, not a pose; put it as the seventh "
+                              "item and use null as the sixth.")
             elif line[5] not in allowed:
                 errors.append(f"{where}: pose {json.dumps(line[5])} is not one of: " + ", ".join(allowed) + ".")
+        if len(line) == 7 and line[6] not in (None, ""):
+            if not backgrounds:
+                errors.append(f"{where}: no backgrounds are set up; drop the seventh item.")
+            elif line[6] not in backgrounds:
+                errors.append(f"{where}: background {json.dumps(line[6])} is not one of: " + ", ".join(backgrounds) + ".")
         if not isinstance(ident, str) or not SLUG.fullmatch(ident) or ident in seen:
             errors.append(f"{where}: id must be a unique lowercase slug such as \"hook\" or \"end\".")
         seen.add(ident)
@@ -177,8 +237,8 @@ def episode_errors(data, cast, fmt=None, poses=None):
     return errors
 
 
-def validate_episode(data, cast, fmt=None, poses=None):
-    errors = episode_errors(data, cast, fmt, poses)
+def validate_episode(data, cast, fmt=None, poses=None, backgrounds=None):
+    errors = episode_errors(data, cast, fmt, poses, backgrounds)
     if errors:
         raise ValueError(" ".join(errors))
     return data
@@ -218,12 +278,48 @@ def metadata_errors(meta):
 
 
 def extract_json(content):
-    """Pull one JSON object out of a model reply: drops reasoning blocks and code fences."""
-    text = re.sub(r"<think>.*?</think>", "", content, flags=re.S | re.I).strip()
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end <= start:
+    """Pull one JSON object out of a model reply.
+
+    Drops reasoning blocks, prefers a ```json fence, then takes the first {...} that parses, so a
+    line of prose before or after the object does no harm. A reply that opens an object but never
+    closes it was cut off, usually because the model ran out of reply tokens.
+    """
+    text = re.sub(r"<think>.*?(</think>|\Z)", "", content or "", flags=re.S | re.I).strip()
+    if not text:
+        raise ValueError("The reply was empty (the model may have used its whole token budget thinking).")
+    fenced = re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", text, flags=re.S | re.I)
+    decoder = json.JSONDecoder()
+    first_error = None
+    for chunk in fenced + [text]:
+        for m in re.finditer(r"\{", chunk):
+            try:
+                obj, _ = decoder.raw_decode(chunk, m.start())
+            except ValueError as e:
+                first_error = first_error or e
+                continue
+            if isinstance(obj, dict):
+                return obj
+    if "{" not in text:
         raise ValueError("The reply has no JSON object.")
-    return json.loads(text[start:end + 1])
+    if text.count("{") > text.count("}") or text.count("[") > text.count("]"):
+        raise ValueError("The reply was cut off before the JSON object ended (too long for the reply tokens).")
+    raise ValueError("The JSON object does not parse: " + str(first_error))
+
+
+def save_raw_reply(attempt, content):
+    """Keep a failed reply for reading: src/private/plan-debug/attempt-N.txt (git-ignored)."""
+    folder = ROOT / "src/private/plan-debug"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"attempt-{attempt}.txt"
+    path.write_text(content or "", encoding="utf-8")
+    return path
+
+
+def reply_preview(content, size=160):
+    text = (content or "").replace("\n", " ")
+    if len(text) <= 2 * size:
+        return text
+    return text[:size] + " ... " + text[-size:]
 
 
 def endpoint(llm):
@@ -262,11 +358,17 @@ def chat(llm, messages, max_tokens=1400):
     return reply["choices"][0]["message"]["content"] or "", reply.get("model", model)
 
 
-def plan_prompt(cfg, profile, poses=None):
+def plan_prompt(cfg, profile, poses=None, backgrounds=None):
     fmt = profile["format"]
     pose_note = "".join(
         f" {who} can also take a pose: add it as a sixth item, one of: {', '.join(names)}."
         for who, names in (poses or {}).items())
+    if backgrounds:
+        pose_note += (
+            " Each scene takes place somewhere: add the place as a seventh item on the first line and on every "
+            "line where the story moves to a new place, one of: " + ", ".join(backgrounds) + ". "
+            "Lines without it stay in the same place. Pick the place that fits what is said, and change "
+            "place only when the story moves. When such a line has no pose, use null as the sixth item.")
     return (
         f"Write an original script for one vertical YouTube Short for {profile['audience']}, "
         f"in {profile['language']}. " + " ".join(profile.get("story_rules", [])) + " "
@@ -286,19 +388,30 @@ def plan(cfg, topic, profile=None, retries=2):
     """Ask the model, check the answer, and send the exact problems back until it passes."""
     profile = profile or load_profile(cfg)
     poses = cast_poses(cfg["cast"])
-    messages = [{"role": "system", "content": plan_prompt(cfg, profile, poses)},
+    backgrounds = list_backgrounds(cfg)
+    messages = [{"role": "system", "content": plan_prompt(cfg, profile, poses, backgrounds)},
                 {"role": "user", "content": topic}]
     problems = []
     for attempt in range(retries + 1):
-        content, _ = chat(cfg["llm"], messages)
+        # room for reasoning models, whose thinking counts against max_tokens and can cut the JSON short
+        content, _ = chat(cfg["llm"], messages, max_tokens=int(cfg["llm"].get("max_tokens", 4096)))
         try:
             data = extract_json(content)
-            problems = episode_errors(data, cfg["cast"], profile["format"], poses)
+            problems = episode_errors(data, cfg["cast"], profile["format"], poses, backgrounds)
         except ValueError as e:  # json.JSONDecodeError is a ValueError
             problems = ["Your reply was not one valid JSON object: " + str(e)]
+            saved = save_raw_reply(attempt + 1, content)
+            print(f"Attempt {attempt + 1}: reply of {len(content or '')} characters, saved to "
+                  f"{saved.relative_to(ROOT)}: {reply_preview(content)}", file=sys.stderr)
         if not problems:
             return data
-        print(f"Attempt {attempt + 1}: {len(problems)} problem(s); asking the model to fix them.", file=sys.stderr)
+        last = attempt == retries
+        print(f"Attempt {attempt + 1}: {len(problems)} problem(s)"
+              + ("." if last else "; asking the model to fix them."), file=sys.stderr)
+        for problem in problems:
+            print("  - " + problem, file=sys.stderr)
+        if last:
+            break
         messages += [{"role": "assistant", "content": content},
                      {"role": "user", "content": "Fix these problems and return the whole corrected JSON object only:\n- "
                       + "\n- ".join(problems)}]
@@ -323,7 +436,8 @@ def render(cfg, name):
     data = read_json(folder / "script.json")
     meta = read_json(folder / "metadata.json")
     poses = cast_poses(cfg["cast"])
-    validate_episode({**meta, **data}, cfg["cast"], poses=poses)
+    library = list_backgrounds(cfg)
+    validate_episode({**meta, **data}, cfg["cast"], poses=poses, backgrounds=library)
     out = ROOT / "out" / (slug + ".mp4")
     if out.exists():
         raise ValueError("Output already exists; choose a new episode name or move the old output.")
@@ -333,7 +447,9 @@ def render(cfg, name):
     if cfg["background"] == "demo/bg.png" and not (ROOT / "public/demo/bg.png").exists():
         run([npm, "run", "art"])
     rigs = {k: stage_rig(k, v["rig"]) if k in poses else v["rig"] for k, v in cfg["cast"].items()}
-    assets = [cfg["background"]] + [r["file"] for k, r in rigs.items() if k not in poses]
+    staged = stage_backgrounds(used_backgrounds(cfg, data["lines"], library))
+    default_bg = staged.get(cfg["background"], cfg["background"])
+    assets = [default_bg] + [r["file"] for k, r in rigs.items() if k not in poses]
     for asset in assets:
         p = (ROOT / "public" / asset).resolve()
         if not p.is_relative_to((ROOT / "public").resolve()) or not p.is_file():
@@ -344,8 +460,10 @@ def render(cfg, name):
     env = {**os.environ, "STUDIO_VOICES_FILE": str(voices)}
     run([sys.executable, "scripts/make_episode_audio.py", str(folder)], env)
     timeline = add_poses_and_mouths(read_json(folder / "timeline.json"), data["lines"], poses)
-    props = {"timeline": timeline, "background": cfg["background"], "cast": {
-        k: {"rig": rigs[k], **{x: v[x] for x in ("cx", "bottom", "width")}} for k, v in cfg["cast"].items()
+    timeline = add_backgrounds(timeline, data["lines"], default_bg, staged)
+    props = {"timeline": timeline, "background": default_bg, "cast": {
+        k: {"rig": rigs[k], **{x: v[x] for x in ("cx", "bottom", "width", "idle_default", "flap_fps") if x in v}}
+        for k, v in cfg["cast"].items()
     }}
     props_path = folder / "props.json"
     write_json(props_path, props)
@@ -379,9 +497,41 @@ def add_poses_and_mouths(timeline, script_lines, poses):
     for item in timeline["lines"]:
         line = by_id.get(item["id"])
         if item["speaker"] in poses:
-            if line and len(line) == 6:
-                item["pose"] = line[5]
+            if line and line_pose(line):
+                item["pose"] = line_pose(line)
             item["vis"] = face_rig.visemes(item["text"], item["env"])
+    return timeline
+
+
+def used_backgrounds(cfg, script_lines, library):
+    """Library backgrounds this episode needs: every line's seventh item, plus config "background" if it is a library name."""
+    names = [line_background(line) for line in script_lines if line_background(line)]
+    if cfg.get("background") in library:
+        names.insert(0, cfg["background"])
+    return list(dict.fromkeys(names))
+
+
+def stage_backgrounds(names):
+    """Copy library backgrounds to public/bg/ and return {name: public path}."""
+    dest = ROOT / "public" / "bg"
+    out = {}
+    for name in names:
+        src = background_file(name)
+        dest.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dest / src.name)
+        out[name] = "bg/" + src.name
+    return out
+
+
+def add_backgrounds(timeline, script_lines, default, staged):
+    """Give every timeline line the public path of its background: its own seventh item, else the line before's."""
+    by_id = {line[0]: line for line in script_lines}
+    current = default
+    for item in timeline["lines"]:
+        name = line_background(by_id.get(item["id"], []))
+        if name:
+            current = staged[name]
+        item["bg"] = current
     return timeline
 
 
@@ -403,6 +553,8 @@ def recast(cfg, src, name, speaker, cycle_poses=False):
         new = [line[0], speaker, *line[2:5]]
         if cycle_poses:
             new.append(names[i % len(names)])
+        if line_background(line):
+            new += [None] * (6 - len(new)) + [line_background(line)]
         lines.append(new)
     target.mkdir(parents=True)
     write_json(target / "script.json", {"lines": lines})
@@ -423,7 +575,7 @@ def report(errors, ok_message):
 
 def import_draft(cfg, profile, name, draft_path):
     data = read_json(Path(draft_path))
-    errors = episode_errors(data, cfg["cast"], profile["format"], cast_poses(cfg["cast"]))
+    errors = episode_errors(data, cfg["cast"], profile["format"], cast_poses(cfg["cast"]), list_backgrounds(cfg))
     if errors:
         return report(errors, "")
     if (EPISODES / safe_slug(name)).exists():
@@ -436,7 +588,8 @@ def validate_saved(cfg, profile, name):
     folder = EPISODES / safe_slug(name)
     data = {**read_json(folder / "metadata.json"), **read_json(folder / "script.json")}
     meta = read_json(folder / "metadata.json")
-    errors = episode_errors(data, cfg["cast"], profile["format"], cast_poses(cfg["cast"])) + metadata_errors(meta)
+    errors = episode_errors(data, cfg["cast"], profile["format"], cast_poses(cfg["cast"]),
+                            list_backgrounds(cfg)) + metadata_errors(meta)
     return report(errors, str(folder.relative_to(ROOT)))
 
 

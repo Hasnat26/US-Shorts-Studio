@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>US Shorts Studio</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>US Shorts Studio</h1>
+  <p id="cast-line" class="muted">Loading…</p>
+</header>
+
+<main>
+  <section class="card" id="step-topic">
+    <h2>1. What should the video teach?</h2>
+    <textarea id="topic" rows="3" maxlength="500"
+      placeholder="For example: Pip teaches why we brush our teeth every morning and night"></textarea>
+    <div class="row">
+      <button id="make-script" class="primary">Make script</button>
+      <span id="topic-msg" class="msg"></span>
+    </div>
+  </section>
+
+  <section class="card hidden" id="step-review">
+    <h2>2. Read and fix the script</h2>
+    <p class="muted">Read every line out loud once. Change any word right here. Nothing is made until you press Render.</p>
+    <label class="field">Title <input id="title" maxlength="100"></label>
+    <label class="field">Description <textarea id="description" rows="3" maxlength="5000"></textarea></label>
+    <div id="lines"></div>
+    <div class="row">
+      <button id="add-line">Add a line</button>
+      <button id="save">Save and check</button>
+      <span id="save-msg" class="msg"></span>
+    </div>
+    <ul id="errors" class="errors"></ul>
+    <label class="check"><input type="checkbox" id="safe-check">
+      I read every line. Nothing in it shows a child doing something unsafe (for example cutting with a knife without a grown-up).</label>
+    <div class="row">
+      <button id="render" class="primary" disabled>Render video</button>
+      <span id="render-msg" class="msg"></span>
+    </div>
+  </section>
+
+  <section class="card hidden" id="step-progress">
+    <h2 id="progress-title">Working…</h2>
+    <progress id="progress" max="100" value="0"></progress>
+    <p id="stage" class="muted"></p>
+    <details><summary>Details</summary><pre id="log"></pre></details>
+  </section>
+
+  <section class="card hidden" id="step-video">
+    <h2>3. Your video</h2>
+    <video id="video" controls playsinline></video>
+    <p class="label">Title <button class="small" data-copy="out-title">Copy</button></p>
+    <p id="out-title" class="copytext"></p>
+    <p class="label">Description <button class="small" data-copy="out-description">Copy</button></p>
+    <p id="out-description" class="copytext"></p>
+    <p id="out-notes" class="muted"></p>
+  </section>
+
+  <section class="card" id="step-recent">
+    <h2>Recent episodes</h2>
+    <ul id="recent" class="recent"></ul>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

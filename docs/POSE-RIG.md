@@ -88,8 +88,45 @@ does not have, and `plan` tells the model which poses exist. To try a rig on an 
 & $py scripts\studio.py --config studio.hero.local.json recast old-episode hero-test hero --cycle-poses
 ```
 
+A seventh item names the background the line switches to (see [Backgrounds per line](BACKGROUNDS.md));
+use `null` as the sixth item when such a line keeps the default pose.
+
 `--config` reads another settings file (any `studio.*.local.json` is git-ignored), so the demo cast in
 `studio.local.json` stays as it is.
+
+## Flapping wings (or any loop)
+
+A pose can loop through two or more frames for as long as the character holds it, speaking or not.
+Paint the frames as extra figures (for a bird: wings up and wings down, same body, head and size,
+mouth closed), cut them like poses, and name them in `--flap`:
+
+```powershell
+& $py scripts\sheet_cut.py $art\flap-sheet.jpeg $art\cut --names flap-up,flap-down --check
+& $py scripts\face_rig.py build $art\cut --poses flying,waving --flap flying=flap-up,flap-down
+```
+
+`rig.json` then has `"flap": ["flap-up", "flap-down"]` on `flying`; the frames are stored as poses
+too, but a script cannot pick them. While the character is not speaking and holds that pose, the
+renderer shows the frames in turn, 6 a second by default (three wing beats). On the character's own
+lines it shows the still pose with the talking mouth, so the beak or mouth stays straight. Set `"flap_fps"` on the pose in `rig.json`, or on the character in the settings
+file, to change it.
+
+The head stays pinned. `build` takes the flapping pose's own painted head (for example
+`flying.png`) and finds it in every frame, then stores that frame's face place, size and tilt; the renderer lines each frame up on it and
+turns a tilted frame back. The build prints how far each head moved, and `calibration.png` ends with
+a row that lays the pose and its frames over each other as the renderer will: one sharp head means it is pinned.
+If a head is still off, edit that frame's `face` / `rot` in `rig.json`, add `"manual": true`, and
+run `preview`.
+
+Only the pose that has `flap` loops; other poses stay still. For a character that should fly
+whenever it is not acting, set `"idle_default": true` on it in the settings file: between its own
+lines (while others speak, and before and after) it shows its default pose, which flaps if that
+pose has `flap`. On its own lines it takes the pose the script gives it.
+
+```json
+"mimi": {"voice": "af_nova", "cx": 470, "bottom": 1320, "width": 250, "idle_default": true, "flap_fps": 6,
+         "rig": {"pose_rig": "assets/characters/poses/mimi/cut/rig.json"}}
+```
 
 ## How the face moves
 
