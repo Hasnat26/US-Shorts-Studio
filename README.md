@@ -19,6 +19,21 @@
 
 2D watercolour-style vertical Shorts (1080 × 1920): painted cut-out puppets with a face rig, a keyframed camera, big captions and a YouTube Shorts safe-zone overlay. Local tools only, with no paid APIs.
 
+## Showcase
+
+Clips rendered with this studio. Each shows one character taking their turn.
+
+<table>
+<tr><th>Pip</th><th>Mimi</th><th>Tito</th></tr>
+<tr>
+<td><img src="docs/media/pip.gif" width="270" alt="Pip the bunny says: Look at my muddy hands"></td>
+<td><img src="docs/media/mimi.gif" width="270" alt="Mimi the chick says: Wash hands first"></td>
+<td><img src="docs/media/tito.gif" width="270" alt="Tito the turtle cheers: Sparkly clean hands"></td>
+</tr>
+</table>
+
+Published Shorts: [Wash Your Hands Before You Eat!](https://youtube.com/shorts/nTgex2bJYLs) · [How Do Plants Drink Water?](https://youtube.com/shorts/ROgVwkcjRnA)
+
 ## Demo
 
 ![Demo: two placeholder characters, three falling stars, a moving camera and captions](docs/demo.gif)
