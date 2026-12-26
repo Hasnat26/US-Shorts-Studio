@@ -38,7 +38,7 @@ Install the image tools once into the voice venv:
    ```powershell
    $py = ".\.venv-voice\Scripts\python.exe"
    $art = "assets\characters\poses\hero"
-   & $py scripts\sheet_cut.py $art\pose-sheet.jpg $art\cut --names standing,waving,-,-,sad,- --check
+   & $py scripts\sheet_cut.py $art\pose-sheet.jpg $art\cut --names standing,waving,jumping,surprised,sad,- --check
    & $py scripts\sheet_cut.py $art\face-sheet.jpg $art\cut --names head-rest,head-ah,head-ee,head-oh,head-oo,head-m --check
    & $py scripts\sheet_cut.py $art\blink.jpg $art\cut --names head-blink --match-height $art\cut\head-rest.png
    ```
@@ -47,10 +47,10 @@ Install the image tools once into the voice venv:
    `--tol` (default 8) or raise `--seal` (default 3).
 
 2. Build the rig. This cuts the mouth and eye patches, finds the face in every pose and writes
-   `rig.json` and `calibration.png`.
+   `rig.json` and `calibration.png`. The first pose is the default unless you pass `--default`.
 
    ```powershell
-   & $py scripts\face_rig.py build $art\cut --poses standing,waving,sad --lift jumping=0.07 --shake surprised
+   & $py scripts\face_rig.py build $art\cut --poses standing,waving,jumping,surprised,sad --lift jumping=0.07 --shake surprised
    ```
 
 3. Check `calibration.png`. Each pose is shown three ways: as drawn, talking with eyes closed, and with
@@ -63,7 +63,8 @@ Install the image tools once into the voice venv:
    & $py scripts\face_rig.py preview $art\cut
    ```
 
-4. Point the cast at the rig (see `config/studio.pose-rig.example.json`):
+4. Point the cast at the rig, which must be a `rig.json` under `characters/`, `assets/` or `src/private/`
+   (see `config/studio.pose-rig.example.json`):
 
    ```json
    "hero": {"voice": "af_sky", "speed": 1.1, "pitch": 2, "cx": 540, "bottom": 1560, "width": 520,

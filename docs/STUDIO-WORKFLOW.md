@@ -1,6 +1,6 @@
 # Independent studio workflow
 
-The studio runs from a terminal without ChatGPT or Claude. The optional planner uses the OpenAI-compatible chat completions interface. The local Kokoro voice generator writes audio and a lip-sync timeline; Remotion renders the vertical MP4. The included demo characters are placeholders, not the owner's channel cast.
+The studio runs from a terminal without ChatGPT or Claude. The optional planner uses the OpenAI-compatible chat completions interface. The local Kokoro voice generator writes audio and a lip-sync timeline; Remotion renders the vertical MP4. The included demo characters are placeholders; the channel's cast art is in [`characters/`](../characters/).
 
 ## Windows setup
 
@@ -15,7 +15,7 @@ Copy-Item config/studio.example.json studio.local.json
 
 Edit `studio.local.json`. Set `llm.model` to the actual model ID served by your local OpenAI-compatible endpoint. The example assumes an Ollama-compatible server at `http://127.0.0.1:11434/v1`; install and start your chosen server separately. A local model requires disk space and RAM. The first Kokoro run may download model weights and requires an appropriate speech phonemizer on your platform. Review Remotion's licensing before commercial use.
 
-For a remote free provider, set its HTTPS base URL, model ID and `allow_remote: true`. Set `STUDIO_LLM_API_KEY` in the current shell if required. Never commit keys. Free quotas, retention and paid fallback depend on your provider; verify its free-only settings. Only the topic and configured character IDs are sent by the planner.
+For a remote free provider, set its HTTPS base URL, model ID and `allow_remote: true`. Set `STUDIO_LLM_API_KEY` in the current shell if required. Never commit keys. Free quotas, retention and paid fallback depend on your provider; verify its free-only settings. The planner sends the topic, the character IDs and their pose names, and the profile's audience, language, story rules and length limits.
 
 ## Using FreeLLMAPI (free models)
 
@@ -56,7 +56,7 @@ skills run these for you.
 
 ## Own cast and assets
 
-Keep original PNG cut-outs and backgrounds under `public/private/` (ignored by Git). In `studio.local.json`, set `background` to a path relative to `public/`, and replace the demo `cast` entries with your character IDs, Kokoro voice IDs, rig dimensions and face coordinates. Placement is in 1080 × 1920 scene pixels. The `rig.file` path is relative to `public/`. Use the existing demo values as a coordinate example. Back up private files separately. The public GitHub repo does not contain the channel's original artwork.
+Keep original PNG cut-outs and backgrounds under `public/private/` (ignored by Git). [Pose-swap rigs](POSE-RIG.md) live under `assets/`, `src/private/` or `characters/` instead. In `studio.local.json`, set `background` to a path relative to `public/`, and replace the demo `cast` entries with your character IDs, Kokoro voice IDs, rig dimensions and face coordinates. Placement is in 1080 × 1920 scene pixels. The `rig.file` path is relative to `public/`. Use the existing demo values as a coordinate example. Back up private files separately. The public GitHub repo does not contain the channel's original artwork.
 
 ## Plan, review and render
 
@@ -68,7 +68,7 @@ The same steps are available on a local page, with a desktop icon: see [Studio w
 .\.venv-voice\Scripts\python.exe scripts/studio.py render red-apple
 ```
 
-The render writes `out/studio-red-apple.mp4`. With the example demo background, the CLI first runs `npm run art` if needed. Review the whole video, spelling, lesson accuracy, voice, captions and framing before upload. Each episode should have a distinct story and useful lesson. Do not copy other channels' scripts, music, designs or recordings.
+The render writes `out/studio-red-apple.mp4` and will not overwrite an existing file. `--config <file>` before the command uses another settings file, and `recast` copies an episode to one character. With the example demo background, the CLI first runs `npm run art` if needed. Review the whole video, spelling, lesson accuracy, voice, captions and framing before upload. Each episode should have a distinct story and useful lesson. Do not copy other channels' scripts, music, designs or recordings.
 
 ## Optional private YouTube upload
 
@@ -82,7 +82,7 @@ The render writes `out/studio-red-apple.mp4`. With the example demo background, 
 .\.venv-voice\Scripts\python.exe scripts/youtube_private_upload.py red-apple --confirm-upload
 ```
 
-The browser opens for Google consent. The script checks the authenticated channel ID, uploads privately with the made-for-kids declaration, and saves a local receipt. Review in YouTube Studio and publish or schedule there. If an upload fails after starting, check Studio before retrying to avoid duplicates. No automatic public publishing is enabled.
+The script reads `studio.local.json` only (it has no `--config`). The browser opens for Google consent. The script checks the authenticated channel ID, uploads privately with the made-for-kids declaration, and saves a local receipt. Review in YouTube Studio and publish or schedule there. If an upload fails after starting, check Studio before retrying to avoid duplicates. No automatic public publishing is enabled. To upload through YouTube Studio instead, see [PIPELINE.md](PIPELINE.md).
 
 See [YouTube upload authorization](https://developers.google.com/youtube/data/guides/authentication), [upload guide](https://developers.google.com/youtube/v3/guides/uploading_a_video), and [kids content quality guidance](https://support.google.com/youtube/answer/10774223).
 
@@ -92,5 +92,7 @@ See [YouTube upload authorization](https://developers.google.com/youtube/data/gu
 python -m unittest discover -s test_studio -v
 npm.cmd run typecheck
 ```
+
+The image tests are skipped unless `requirements-art.txt` is installed in the Python that runs them.
 
 The initial renderer uses one background and fixed character positions per episode. More elaborate scene changes and original cast design require additional assets and scene work. Live provider, full voice generation and Google OAuth/upload require your machine and credentials. No paid API is required by the code.

@@ -10,7 +10,6 @@ Labels used below:
 - **In repo**: the code or file is in this repository and the text matches it.
 - **Local only**: it exists on the owner's laptop and is not in Git. It was reported from that laptop
   and could not be checked from the repository.
-- **Unmerged**: the code is on a branch that is not in `main` yet (see [What is on main](#what-is-on-main)).
 
 ## Stages at a glance
 
@@ -102,8 +101,9 @@ Claude Code runs the `studio-package` skill (**in repo**), which writes
 .\run-studio.ps1 meta handwash-1 src/private/drafts/handwash-1-meta.json
 ```
 
-Limits: title at most 60 characters, at most 15 tags, no `<` or `>` in the description, and no
-"subscribe", "like" or "comment" asks on a made-for-kids channel.
+`meta` checks: title at most 100 characters, at most 15 tags of up to 30 characters each, and no `<` or
+`>` in the description. The `studio-package` skill is stricter and `meta` does not check these two:
+title at most 60 characters, and no "subscribe", "like" or "comment" asks on a made-for-kids channel.
 
 **APPROVAL 2.** Show the owner the final title, description and tags. Upload only after a yes.
 
@@ -111,8 +111,8 @@ Limits: title at most 60 characters, at most 15 tags, no `<` or `>` in the descr
 
 The browser upload tool used by Claude in Chrome takes files up to 10 MB. The renders were larger,
 so each was re-encoded to a copy under 9.5 MB: same 1080 × 1920 and frame rate, H.264 two-pass,
-AAC 96 kbit/s, `+faststart`, saved as `out/upload/<name>-yt.mp4`. The exact command used on
-26 December is not in the repository; this one follows the same settings and aims at about 9 MB:
+AAC 96 kbit/s, `+faststart`, saved as `out/upload/<name>-yt.mp4`. On 26 December the video bitrate
+was 2700k (25.7 s) and 3000k (23.0 s), preset `slow`. This command computes it, aiming at about 9 MB:
 
 ```powershell
 $in   = "out\studio-handwash-1.mp4"
@@ -120,8 +120,8 @@ $out  = "out\upload\studio-handwash-1-yt.mp4"
 New-Item -ItemType Directory -Force out\upload | Out-Null
 $dur  = [double](ffprobe -v error -show_entries format=duration -of csv=p=0 $in)
 $kbps = [int](9 * 1024 * 8 / $dur - 96)          # video bitrate for about 9 MB in total
-ffmpeg -y -i $in -c:v libx264 -b:v "${kbps}k" -pix_fmt yuv420p -pass 1 -passlogfile out\upload\pass -an -f mp4 NUL
-ffmpeg -y -i $in -c:v libx264 -b:v "${kbps}k" -pix_fmt yuv420p -pass 2 -passlogfile out\upload\pass -c:a aac -b:a 96k -movflags +faststart $out
+ffmpeg -y -i $in -c:v libx264 -preset slow -b:v "${kbps}k" -pix_fmt yuv420p -pass 1 -passlogfile out\upload\pass -an -f mp4 NUL
+ffmpeg -y -i $in -c:v libx264 -preset slow -b:v "${kbps}k" -pix_fmt yuv420p -pass 2 -passlogfile out\upload\pass -c:a aac -b:a 96k -movflags +faststart $out
 "{0:N2} MB" -f ((Get-Item $out).Length / 1MB)    # must print less than 9.5
 ```
 
@@ -140,13 +140,13 @@ claude --chrome
 
 Steps Claude Code follows:
 
-1. Open YouTube Studio and **check the channel name at the top right**. The owner's Chrome also has
+1. Open YouTube Studio and **check the channel name in the left sidebar** (under "Your channel"). The owner's Chrome also has
    a personal channel; switch to *Pip's Sunny Forest* before anything else.
-2. Open **Content** and look for a video with the same title, to avoid a duplicate.
+2. Open **Content** and look under both **Videos** and **Shorts** for the same title, to avoid a duplicate.
 3. Upload `out/upload/<name>-yt.mp4`. Enter title, description and tags from `metadata.json`.
 4. Audience: **Yes, it's made for kids**.
-5. After saving, reopen the details and confirm each field stuck. On 26 December one description
-   was empty after the first save and had to be entered again.
+5. After saving, reopen the details and confirm each field stuck. On 26 December the plants video
+   was published with an empty description, which was added right afterwards; check before publishing.
 6. Wait until YouTube's checks finish.
 7. **APPROVAL 3.** Ask the owner before setting visibility to **Public**, then publish.
 8. Copy the Shorts link into the upload log below.
@@ -164,13 +164,10 @@ pre-commit guard blocks `*.mp4`, and `out/` is git-ignored.
 | Pose-swap rigs, Pip's public rig, CC BY 4.0 cast art | `scripts/face_rig.py`, `characters/` | main (PR #3, #4) |
 | Channel profiles, bridge skills, vendored YouTube skills | `config/channels/`, `.claude/skills/` | main (PR #1, #2) |
 | Private-only API upload | `scripts/youtube_private_upload.py` | main, not used yet |
-| Local web page at `127.0.0.1:8765` | `scripts/studio_web.py`, `web/` | **unmerged**: draft PR #5, branch `claude/studio-web-ui-rxubtk` |
-| A background per script line (7th item) with a clean cut; library in `assets/backgrounds/` | `src/components/Backdrop.tsx` | **unmerged**: branch `claude/per-line-backgrounds-9zux4z`, no PR |
-| Wing-flap frames, `idle_default`, `flap_fps`; plan replies up to 4096 tokens | `scripts/studio.py`, `src/lib/poseRig.ts` | **unmerged**: same branch |
-
-The backgrounds branch already contains PR #5's commits. The trio video uses Mimi's flaps and the
-4096-token plan fix, so it was most likely rendered from that branch, not from `main` (inferred, not
-checked). To make this pipeline repeatable from `main`, that branch needs a PR and a merge.
+| Local web page at `127.0.0.1:8765` | `scripts/studio_web.py`, `web/` | main (PR #5, through PR #7) |
+| A background per script line (7th item) with a clean cut; library in `assets/backgrounds/` | `src/components/Backdrop.tsx` | main (PR #7) |
+| Wing-flap frames, `idle_default`, `flap_fps`; plan replies up to 4096 tokens | `scripts/studio.py`, `src/lib/poseRig.ts` | main (PR #7) |
+| One body height per character across poses, defringed cutouts, safe-area camera | `scripts/face_rig.py`, `src/studio/Story.tsx` | main (PR #9) |
 
 ## Known limits and workarounds
 
@@ -190,17 +187,16 @@ checked). To make this pipeline repeatable from `main`, that branch needs a PR a
   `.studio-secrets/client.json` and the real channel ID. `youtube_private_upload.py --confirm-upload`
   would then upload the full-size render (no 10 MB copy), check the channel ID and write a receipt.
   It uploads private only; publishing would stay a step in Studio.
-- Merge the backgrounds branch (above), so `main` renders what the channel publishes.
 
 ## Upload log
 
 | Date | Episode output | Title | Link |
 |---|---|---|---|
 | 2026-12-26 | `studio-handwash-1` (1080 × 1920, 25.7 s) | Wash Your Hands Before You Eat! | https://youtube.com/shorts/nTgex2bJYLs |
-| 2026-12-26 | `studio-trio-walk2` (1080 × 1920, 23.0 s), inferred | How Do Plants Drink Water? | https://youtube.com/shorts/ROgVwkcjRnA |
+| 2026-12-26 | `studio-trio-walk2` (1080 × 1920, 23.0 s) | How Do Plants Drink Water? | https://youtube.com/shorts/ROgVwkcjRnA |
 
 Both are Public and set as made for kids, uploaded by Claude Code through YouTube Studio. The links
-come from the upload run on the laptop. Pairing the trio render with the plants title is inferred.
+come from the upload run on the laptop.
 
 Open item: a stray draft may have been left on the owner's personal channel during the first upload;
 check Content there and delete it only on the owner's word.
