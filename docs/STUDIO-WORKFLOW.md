@@ -66,6 +66,7 @@ The same steps are available on a local page, with a desktop icon: see [Studio w
 
 ```powershell
 .\.venv-voice\Scripts\python.exe scripts/studio.py plan red-apple "A little fox learns to identify a red apple"
+# Or leave the topic out to take the next one from data/keyword-bank.json (`studio.py topic` shows it)
 # Review and edit src/private/episodes/studio-red-apple/script.json and metadata.json
 .\.venv-voice\Scripts\python.exe scripts/studio.py render red-apple
 ```

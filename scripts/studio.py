@@ -15,6 +15,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import face_rig  # noqa: E402  (validation and lip-sync helpers; image libraries load only when needed)
+import keyword_bank
 import story
 
 CONFIG = ROOT / "studio.local.json"
@@ -838,6 +839,11 @@ def shots(cfg, name):
     return 0
 
 
+def next_keyword(profile):
+    library = story.for_frame(story.load_library(), profile["frame"])
+    return keyword_bank.pick(keyword_bank.load(), library)
+
+
 def ping(cfg):
     content, model = chat(cfg["llm"], [{"role": "user", "content": "Reply with the single word OK."}], max_tokens=20)
     print("Model answered:", model)
@@ -871,11 +877,13 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("plan", help="Ask the configured LLM for a validated script")
     p.add_argument("name")
-    p.add_argument("topic")
+    p.add_argument("topic", nargs="?", help="leave out to take the next one from the keyword bank")
     p.add_argument("--retries", type=int, default=2)
     p = sub.add_parser("import", help="Validate a draft JSON written elsewhere and save it as an episode")
     p.add_argument("name")
     p.add_argument("draft")
+    p.add_argument("--keyword", help="the keyword bank entry this draft was written for")
+    sub.add_parser("topic", help="Print the next topic from the keyword bank")
     p = sub.add_parser("validate", help="Check a saved episode's script and metadata")
     p.add_argument("name")
     p = sub.add_parser("meta", help="Validate title, description, tags and thumbnail plan and merge them")
@@ -902,10 +910,21 @@ def main():
                 raise ValueError("--retries must be 0 to 5.")
             if (EPISODES / safe_slug(args.name)).exists():
                 raise ValueError("Episode already exists.")
-            folder = save_episode(args.name, plan(cfg, args.topic, profile, args.retries))
+            entry = next_keyword(profile) if args.topic is None else None
+            topic = keyword_bank.topic(entry) if entry else args.topic
+            folder = save_episode(args.name, plan(cfg, topic, profile, args.retries))
+            if entry:
+                keyword_bank.mark_used(entry["keyword"], args.name)
             print("Review script and metadata before rendering:", folder)
         elif args.command == "import":
-            return import_draft(cfg, profile, args.name, args.draft)
+            if args.keyword:
+                keyword_bank.find(keyword_bank.load(), args.keyword)  # refuse before anything is saved
+            code = import_draft(cfg, profile, args.name, args.draft)
+            if args.keyword and code == 0:
+                keyword_bank.mark_used(args.keyword, args.name)
+            return code
+        elif args.command == "topic":
+            print(keyword_bank.topic(next_keyword(profile)))
         elif args.command == "validate":
             return validate_saved(cfg, profile, args.name)
         elif args.command == "meta":

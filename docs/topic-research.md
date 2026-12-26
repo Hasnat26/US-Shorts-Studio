@@ -1,5 +1,9 @@
 # Story topic research
 
+This is the readable copy. The planner reads `data/keyword-bank.json`, which also records which keywords
+are used: `studio.py topic` prints the next one, `studio.py plan <name>` (no topic) plans it and marks it
+used, and `studio.py import <name> <draft> --keyword "..."` marks one for a hand-written draft.
+
 Date: 2026-12-27. Source: vidIQ keyword search (free plan). Volume is vidIQ's estimate of monthly YouTube
 searches for the exact keyword, from all searchers, not only parents of 3 to 6 year olds. Competition and
 overall score are out of 100. Sorted by overall score.
