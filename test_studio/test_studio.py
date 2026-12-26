@@ -52,7 +52,7 @@ GOOD = {"title": "Three Seeds", "description": "Count seeds.",
         "lines": [["hook", "pip", "Look, seeds!", "Look, *seeds*!", 0.5],
                   ["count", "pip", "One, two, three!", "*1, 2, 3*!", 0.4],
                   ["end", "pip", "Three seeds!", "Three *seeds*!", 0]]}
-SHOT = {"setting": "garden", "weather": "clear", "time": "day", "objects": []}
+SHOT = {"setting": "garden", "weather": "clear", "time": "day", "objects": [], "mentions": []}
 PLANNED = {**GOOD, "tags": ["seeds", "counting", "kids"], "shows": {line[0]: SHOT for line in GOOD["lines"]}}
 CFG = {"llm": {"base_url": "http://127.0.0.1:31415/v1", "model": "auto"}, "cast": {"pip": {}}}
 
@@ -152,7 +152,7 @@ class ModelReplyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t, mock.patch.object(studio, "ROOT", Path(t)), \
                 mock.patch.object(studio, "chat", fake_chat), mock.patch("sys.stderr", io.StringIO()), \
                 mock.patch.object(studio.story, "load_library", return_value={"backgrounds": [], "props": []}):
-            self.assertEqual(studio.plan(CFG, "seeds", studio.load_profile({}), retries=2), PLANNED)
+            self.assertEqual(studio.plan(CFG, "seeds", studio.load_profile({}), retries=2), {**PLANNED, "model": "m"})
             self.assertEqual((Path(t) / "src/private/plan-debug/attempt-1.txt").read_text(encoding="utf-8"), "not json")
         self.assertEqual(len(seen), 3)
         self.assertIn("speaker", seen[2][-1])
