@@ -19,6 +19,8 @@ export type PoseEntry = {
 	readonly mouth_offset?: readonly [number, number];
 	readonly eyes_offset?: readonly [number, number];
 	readonly shake?: boolean;
+	/** false holds the eyes open (wide eyes that the closed-eye patch cannot cover) */
+	readonly blink?: boolean;
 	/** talk with this mood's mouths (rig.mouths) instead of rig.mouth */
 	readonly mouth?: string;
 	/** other poses whose PNGs loop while this pose is held (wing frames), and how fast (default 10 a second) */

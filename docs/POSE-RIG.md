@@ -108,6 +108,9 @@ A pose with another mood can talk with its own mouths. Draw a second face sheet 
 If a mouth patch comes out too big or in the wrong place, set its box in `rig.json` (`mouth`, or
 `mouths.sad`), add `"manual": true` to it and run `build` again.
 
+If a pose has eyes much wider than the face sheet's (surprised), a rim can show round the closed-eye
+patch: put `"blink": false` on that pose and it keeps its eyes open.
+
 A character that sits on something can have it as a still picture behind it. Add to `rig.json`, in
 the default pose's pixels (`build` keeps it): `"perch": {"file": "branch.png", "cx": 260, "cy": 610, "w": 700, "h": 120}`.
 A perched character does not bob.

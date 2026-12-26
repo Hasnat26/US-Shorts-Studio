@@ -303,6 +303,34 @@ class MoodMouthAndPerchTests(unittest.TestCase):
             with Image.open(cut / "mouth-sad-ah.png") as patch:
                 self.assertEqual(patch.size, (90, 50))
 
+    def test_the_blink_patch_never_paints_over_the_mouth(self):
+        with tempfile.TemporaryDirectory() as t:
+            cut = self.cut_folder(t)
+            face_rig.build(cut, ["stand"])
+            rig = json.loads((cut / "rig.json").read_text())
+            eyes = rig["eyes"]
+            # a mouth that reaches up between the eyes, as on a duckling seen from the side
+            down = 35
+            rig["mouth"].update(cx=eyes["cx"], cy=eyes["cy"] + down, w=60, h=60, manual=True)
+            (cut / "rig.json").write_text(json.dumps(rig))
+            face_rig.build(cut, ["stand"])
+            with Image.open(cut / "eyes-closed.png") as patch:
+                alpha = patch.getchannel("A")
+                self.assertEqual(alpha.getpixel((patch.width // 2, patch.height // 2 + down)), 0)
+                self.assertGreater(np.asarray(alpha).max(), 200)
+
+    def test_a_pose_can_keep_its_eyes_open(self):
+        with tempfile.TemporaryDirectory() as t:
+            cut = self.cut_folder(t)
+            face_rig.build(cut, ["stand", "sad"])
+            rig = json.loads((cut / "rig.json").read_text())
+            rig["poses"]["sad"]["blink"] = False
+            (cut / "rig.json").write_text(json.dumps(rig))
+            face_rig.build(cut, ["stand", "sad"])
+            self.assertIs(face_rig.load_rig(cut / "rig.json")["poses"]["sad"]["blink"], False)
+            rig["poses"]["sad"]["blink"] = "no"
+            self.assertIn("blink", " ".join(face_rig.rig_errors(rig)))
+
     def test_unknown_mouth_set_and_bad_perch_reported(self):
         rig = json.loads((ROOT / "characters/pip/cut/rig.json").read_text(encoding="utf-8"))
         rig["poses"]["sad"]["mouth"] = "gloomy"

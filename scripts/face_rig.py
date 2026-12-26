@@ -125,7 +125,7 @@ def rig_errors(rig, base=None):
             if not (isinstance(b, list) and len(b) == 2 and all(num(v) for v in b) and 0 <= b[0] < b[1]
                     and (not num(p.get("h")) or b[1] <= p["h"])):
                 errors.append(f"{where}: body must be [top, bottom] inside the PNG.")
-        for key in ("manual", "shake"):
+        for key in ("manual", "shake", "blink"):
             if key in p and not isinstance(p[key], bool):
                 errors.append(f"{where}: {key} must be true or false.")
         if "flap" in p:
@@ -353,6 +353,16 @@ def feather_patch(img, box, inner=0.55):
     return Image.fromarray(a.round().astype(np.uint8), "RGBA")
 
 
+def _keep_off(patch, box, other, other_box):
+    """Fade `patch` out wherever `other` paints, so a blink never covers the talking mouth."""
+    hole = Image.new("L", patch.size, 0)
+    hole.paste(other.getchannel("A"), (round((other_box["cx"] - other_box["w"] / 2) - (box["cx"] - box["w"] / 2)),
+                                       round((other_box["cy"] - other_box["h"] / 2) - (box["cy"] - box["h"] / 2))))
+    a = np.asarray(patch, np.float32).copy()
+    a[..., 3] *= 1 - np.asarray(hole, np.float32) / 255
+    return Image.fromarray(a.round().astype(np.uint8), "RGBA")
+
+
 def face_parts(cut, old=None):
     """Mouth and eye patch boxes and images from the face-sheet heads. Returns (parts, images)."""
     _libs()
@@ -380,7 +390,8 @@ def face_parts(cut, old=None):
     blink = _shift_to(blink_src, np.asarray(rest.getchannel("A"), np.float32),
                       np.linspace(0.9, 1.1, 11), use_alpha=True)
     images = {f"mouth-{s}.png": feather_patch(heads[s], mouth, inner=0.62) for s in SHAPES}
-    images["eyes-closed.png"] = feather_patch(blink, eyes, inner=0.6)
+    images["eyes-closed.png"] = _keep_off(feather_patch(blink, eyes, inner=0.6), eyes,
+                                          images["mouth-rest.png"], mouth)
     # face centre: between the eyes and the mouth; the template used to find the face in a pose
     top = eyes["cy"] - eyes["h"] * 0.5
     bottom = mouth["cy"] + mouth["h"] * 0.5
@@ -548,7 +559,7 @@ def build(cut, pose_names, default=None, lift=None, shake=(), flap=None, moods=N
             if score >= 0.55:
                 p["face"], p["rot"] = face, rot
         p["eyes_offset"] = eye_offset(_gray(img), ref_gray, parts, p)
-        for key in ("mouth_offset", "eyes_offset", "lift", "shake", "flap", "flap_fps"):
+        for key in ("mouth_offset", "eyes_offset", "lift", "shake", "blink", "flap", "flap_fps"):
             if key in prev:
                 p[key] = prev[key]
         if lift and name in lift:

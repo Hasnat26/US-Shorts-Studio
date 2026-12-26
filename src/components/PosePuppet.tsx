@@ -78,7 +78,7 @@ export const PosePuppet: React.FC<{
 			>
 				<Img src={staticFile(pl.pose.file)} style={{position: 'absolute', left: 0, top: 0, width: pl.w, height: pl.h}} />
 				{mouth ? patch(talk.files[mouth], talk, 'mouth') : null}
-				{blink ? patch(rig.eyes.file, rig.eyes, 'eyes') : null}
+				{blink && pl.pose.blink !== false ? patch(rig.eyes.file, rig.eyes, 'eyes') : null}
 			</div>
 		</div>
 		</>
