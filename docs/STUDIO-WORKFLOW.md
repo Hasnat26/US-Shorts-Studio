@@ -15,7 +15,7 @@ Copy-Item config/studio.example.json studio.local.json
 
 Edit `studio.local.json`. Set `llm.model` to the actual model ID served by your local OpenAI-compatible endpoint. The example assumes an Ollama-compatible server at `http://127.0.0.1:11434/v1`; install and start your chosen server separately. A local model requires disk space and RAM. The first Kokoro run may download model weights and requires an appropriate speech phonemizer on your platform. Review Remotion's licensing before commercial use.
 
-For a remote free provider, set its HTTPS base URL, model ID and `allow_remote: true`. Set `STUDIO_LLM_API_KEY` in the current shell if required. Never commit keys. Free quotas, retention and paid fallback depend on your provider; verify its free-only settings. The planner sends the topic, the character IDs and their pose names, the setting and prop names from `assets/library.json` (no pictures; background names when it lists no settings), and the profile's audience, language, story rules and length limits.
+For a remote free provider, set its HTTPS base URL, model ID and `allow_remote: true`. Set `STUDIO_LLM_API_KEY` in the current shell if required. To prefer certain models, add `"models": [...]` to `llm`: they are tried in order, then `model` (for example the router's `auto`). Never commit keys. Free quotas, retention and paid fallback depend on your provider; verify its free-only settings. The planner sends the topic, the character IDs and their pose names, the setting and prop names from `assets/library.json` (no pictures; background names when it lists no settings), and the profile's audience, language, story rules and length limits.
 
 ## Using FreeLLMAPI (free models)
 

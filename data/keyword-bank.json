@@ -9,7 +9,20 @@
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "share",
+      "friend"
+    ],
+    "needs": {
+      "settings": [
+        "forest-clearing"
+      ],
+      "props": [
+        "berry",
+        "basket"
+      ]
+    }
   },
   {
     "keyword": "brushing teeth for kids",
@@ -17,11 +30,30 @@
     "competition": 25.6,
     "overall": 69,
     "story_idea": "Pip brushes before bed",
-    "setting": "pips-house",
+    "setting": "bathroom",
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "brush",
+      "teeth",
+      "morning",
+      "night"
+    ],
+    "needs": {
+      "settings": [
+        "bathroom"
+      ],
+      "props": [
+        "sink",
+        "mirror",
+        "toothbrush",
+        "toothpaste",
+        "cup",
+        "towel"
+      ]
+    }
   },
   {
     "keyword": "feelings for kids",
@@ -33,7 +65,17 @@
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "feel",
+      "breathe"
+    ],
+    "needs": {
+      "settings": [
+        "garden"
+      ],
+      "props": []
+    }
   },
   {
     "keyword": "kindness for kids",
@@ -45,7 +87,17 @@
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "kind",
+      "help"
+    ],
+    "needs": {
+      "settings": [
+        "riverbank"
+      ],
+      "props": []
+    }
   },
   {
     "keyword": "animals for kids",
@@ -57,7 +109,18 @@
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "home"
+    ],
+    "needs": {
+      "settings": [
+        "brunos-den",
+        "riverbank",
+        "owl-tree"
+      ],
+      "props": []
+    }
   },
   {
     "keyword": "counting to 10",
@@ -69,7 +132,27 @@
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "one",
+      "two",
+      "three",
+      "four",
+      "five",
+      "six",
+      "seven",
+      "eight",
+      "nine",
+      "ten"
+    ],
+    "needs": {
+      "settings": [
+        "forest-clearing"
+      ],
+      "props": [
+        "acorn"
+      ]
+    }
   },
   {
     "keyword": "vegetables for kids",
@@ -81,7 +164,20 @@
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "carrot",
+      "cabbage"
+    ],
+    "needs": {
+      "settings": [
+        "garden"
+      ],
+      "props": [
+        "carrot",
+        "cabbage"
+      ]
+    }
   },
   {
     "keyword": "bedtime story for kids",
@@ -93,7 +189,20 @@
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "story",
+      "sleep"
+    ],
+    "needs": {
+      "settings": [
+        "owl-tree"
+      ],
+      "props": [
+        "book",
+        "lantern"
+      ]
+    }
   },
   {
     "keyword": "patience for kids",
@@ -105,7 +214,20 @@
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "wait",
+      "sprout"
+    ],
+    "needs": {
+      "settings": [
+        "garden"
+      ],
+      "props": [
+        "sprout",
+        "seed mound"
+      ]
+    }
   },
   {
     "keyword": "birds for kids",
@@ -117,7 +239,21 @@
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "bird",
+      "nest",
+      "egg"
+    ],
+    "needs": {
+      "settings": [
+        "garden"
+      ],
+      "props": [
+        "blue bird",
+        "nest"
+      ]
+    }
   },
   {
     "keyword": "telling the truth for kids",
@@ -129,7 +265,19 @@
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "truth",
+      "sorry"
+    ],
+    "needs": {
+      "settings": [
+        "garden"
+      ],
+      "props": [
+        "broken flower pot"
+      ]
+    }
   },
   {
     "keyword": "calm down for kids",
@@ -141,7 +289,17 @@
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "breathe",
+      "slow"
+    ],
+    "needs": {
+      "settings": [
+        "riverbank"
+      ],
+      "props": []
+    }
   },
   {
     "keyword": "washing hands for kids",
@@ -152,8 +310,23 @@
     "setting": "garden",
     "source": "vidIQ",
     "checked": "2026-12-27",
-    "status": "unused",
-    "episode": null
+    "status": "used",
+    "episode": "handwash-before-eating",
+    "must_include": [
+      "soap",
+      "scrub",
+      "rinse"
+    ],
+    "needs": {
+      "settings": [
+        "garden"
+      ],
+      "props": [
+        "water basin",
+        "soap",
+        "towel"
+      ]
+    }
   },
   {
     "keyword": "good manners for kids",
@@ -165,7 +338,17 @@
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "please",
+      "thank"
+    ],
+    "needs": {
+      "settings": [
+        "pips-house"
+      ],
+      "props": []
+    }
   },
   {
     "keyword": "healthy habits for kids",
@@ -177,7 +360,22 @@
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "wash",
+      "eat",
+      "sleep"
+    ],
+    "needs": {
+      "settings": [
+        "pips-house",
+        "garden"
+      ],
+      "props": [
+        "apple",
+        "water cup"
+      ]
+    }
   },
   {
     "keyword": "clean up song",
@@ -185,11 +383,25 @@
     "competition": 60.5,
     "overall": 62,
     "story_idea": "Tidy up before story time",
-    "setting": "pips-house",
+    "setting": "bedroom",
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "toy",
+      "tidy"
+    ],
+    "needs": {
+      "settings": [
+        "bedroom"
+      ],
+      "props": [
+        "toy box",
+        "block",
+        "teddy"
+      ]
+    }
   },
   {
     "keyword": "taking turns for kids",
@@ -201,7 +413,19 @@
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "turn",
+      "wait"
+    ],
+    "needs": {
+      "settings": [
+        "forest-clearing"
+      ],
+      "props": [
+        "red ball"
+      ]
+    }
   },
   {
     "keyword": "rainbow colors for kids",
@@ -213,7 +437,23 @@
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "red",
+      "orange",
+      "yellow",
+      "green",
+      "blue",
+      "purple"
+    ],
+    "needs": {
+      "settings": [
+        "riverbank"
+      ],
+      "props": [
+        "rainbow"
+      ]
+    }
   },
   {
     "keyword": "making friends for kids",
@@ -225,7 +465,17 @@
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "friend",
+      "play"
+    ],
+    "needs": {
+      "settings": [
+        "riverbank"
+      ],
+      "props": []
+    }
   },
   {
     "keyword": "bedtime routine for kids",
@@ -233,10 +483,28 @@
     "competition": 47.5,
     "overall": 59,
     "story_idea": "Bruno gets ready for sleep, at night",
-    "setting": "pips-house",
+    "setting": "bedroom",
     "source": "vidIQ",
     "checked": "2026-12-27",
     "status": "unused",
-    "episode": null
+    "episode": null,
+    "must_include": [
+      "brush",
+      "bed",
+      "sleep"
+    ],
+    "needs": {
+      "settings": [
+        "bedroom",
+        "bathroom"
+      ],
+      "props": [
+        "bed",
+        "pillow",
+        "blanket",
+        "night lamp",
+        "toothbrush"
+      ]
+    }
   }
 ]

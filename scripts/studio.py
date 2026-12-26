@@ -146,6 +146,7 @@ GROUND_16X9 = 900  # where standing characters' feet go in a 16x9 frame
 # the 16x9 camera zooms up to 1.05 about a point on the ground (src/lib/layout.ts), cutting this much off
 CAMERA_MARGIN_X, CAMERA_MARGIN_TOP, CAMERA_MARGIN_BOTTOM = 54, 43, 9
 SHORT_MAX_LINES = 16
+LONG_MIN_LINES = 8
 
 
 def _box(rig, pose, c, flap=None):
@@ -231,6 +232,8 @@ def load_profile(cfg):
     if not re.fullmatch(r"[0-9]{1,3}", str(prof.get("category_id", ""))):
         raise ValueError("Channel profile needs a YouTube category_id such as \"27\".")
     fmt = {**DEFAULT_PROFILE["format"], **prof.get("format", {})}
+    if prof.get("frame") == "16x9" and "min_lines" not in prof.get("format", {}):
+        fmt["min_lines"] = LONG_MIN_LINES
     for key, value in fmt.items():
         if key not in HARD or type(value) not in (int, float):
             raise ValueError("Unknown or invalid format setting: " + key)
@@ -273,7 +276,9 @@ def episode_errors(data, cast, fmt=None, poses=None, backgrounds=None):
         errors.append("description must be a string of at most 5000 characters.")
     lo, hi = max(fmt["min_lines"], HARD["min_lines"]), min(fmt["max_lines"], HARD["max_lines"])
     if not isinstance(lines, list) or not lo <= len(lines) <= hi:
-        errors.append(f"lines must be a list of {lo} to {hi} items.")
+        short = (f" There are {len(lines)}; the minimum is {lo}. Add real story steps that teach or move the "
+                 "story on; do not pad or repeat lines.") if isinstance(lines, list) and len(lines) < lo else ""
+        errors.append(f"lines must be a list of {lo} to {hi} items." + short)
         return errors
     seen = set()
     for n, line in enumerate(lines, 1):
@@ -423,10 +428,22 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def chat(llm, messages, max_tokens=1400):
-    url = endpoint(llm)
-    model = llm.get("model", "")
+    """Ask the preferred llm.models in order, then llm.model (the router's own choice, such as auto)."""
+    preferred, model = llm.get("models", []), llm.get("model", "")
+    if not isinstance(preferred, list) or not all(isinstance(m, str) and m for m in preferred):
+        raise ValueError("llm.models must be a list of model names.")
     if not model or model == "REPLACE_WITH_LOCAL_MODEL":
         raise ValueError("Set your model name in studio.local.json.")
+    for name in preferred:
+        try:
+            return chat_model(llm, name, messages, max_tokens)
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
+            print(f"Model {name} failed ({e}); trying the next one.", file=sys.stderr)
+    return chat_model(llm, model, messages, max_tokens)
+
+
+def chat_model(llm, model, messages, max_tokens):
+    url = endpoint(llm)
     body = json.dumps({"model": model, "messages": messages,
                        "temperature": 0.7, "max_tokens": max_tokens}).encode()
     headers = {"Content-Type": "application/json"}
@@ -485,7 +502,7 @@ def plain_tag(tag):
             and all(c in " -'\u2019\u200c\u200d" or unicodedata.category(c)[0] in "LMN" for c in tag))
 
 
-def plan_prompt(cfg, profile, poses=None, backgrounds=None):
+def plan_prompt(cfg, profile, poses=None, backgrounds=None, must=()):
     fmt = profile["format"]
     pose_note = "".join(
         f" {who} can also take a pose: add it as a sixth item, one of: {', '.join(names)}."
@@ -500,7 +517,7 @@ def plan_prompt(cfg, profile, poses=None, backgrounds=None):
         "Return ONLY one JSON object, no other text, with keys title, description, tags, lines. "
         "tags: 3 to 5 plain words or short phrases, no #, each under 30 characters. "
         "lines is a list; each item is [id, speaker, spoken text, caption, pause_seconds]. "
-        f"Use {fmt['min_lines']} to {fmt['max_lines']} lines. "
+        f"Use {fmt['min_lines']} to {fmt['max_lines']} lines, each adding something; never pad. "
         f"Spoken text at most {fmt['max_line_chars']} characters, caption at most "
         f"{fmt['max_caption_chars']} characters, pause 0 to {fmt['max_pause']} seconds. "
         "ids are unique lowercase words such as hook, middle, end. "
@@ -513,16 +530,18 @@ def plan_prompt(cfg, profile, poses=None, backgrounds=None):
           "storms stay gentle, never scary. objects: every object or creature the line says is there. "
           "mentions: every visible thing the text names (objects, creatures, weather, body parts like roots), "
           "in the text's words; each must be in objects."
+        + " Never put the setting, sky, day or night in objects; the setting, time and weather fields say those."
         + on_note
+        + (f" The spoken lines must teach these facts, using each word exactly: {', '.join(must)}." if must else "")
     )
 
 
-def plan(cfg, topic, profile=None, retries=2):
+def plan(cfg, topic, profile=None, retries=2, must=()):
     """Ask the model, check the answer, and send the exact problems back until it passes."""
     profile = profile or load_profile(cfg)
     poses = cast_poses(cfg["cast"])
     backgrounds = list_backgrounds(cfg)
-    messages = [{"role": "system", "content": plan_prompt(cfg, profile, poses, backgrounds)},
+    messages = [{"role": "system", "content": plan_prompt(cfg, profile, poses, backgrounds, must)},
                 {"role": "user", "content": topic}]
     problems, untagged = [], None  # untagged: the latest good story whose tags were not
     for attempt in range(retries + 1):
@@ -538,7 +557,8 @@ def plan(cfg, topic, profile=None, retries=2):
         try:
             data = extract_json(content)
             problems = (episode_errors(data, cfg["cast"], profile["format"], poses, backgrounds)
-                        + shot_list_errors(data))
+                        + shot_list_errors(data)
+                        + keyword_bank.lesson_errors(data.get("lines") if isinstance(data, dict) else [], must))
             bad_tags = tag_errors(data)
             if not problems and bad_tags:
                 untagged = {**data, "model": model}
@@ -779,11 +799,13 @@ def report(errors, ok_message):
     return 0
 
 
-def import_draft(cfg, profile, name, draft_path):
+def import_draft(cfg, profile, name, draft_path, must=()):
     data = read_json(Path(draft_path))
     errors = episode_errors(data, cfg["cast"], profile["format"], cast_poses(cfg["cast"]), list_backgrounds(cfg))
     if isinstance(data, dict) and "tags" in data:
         errors += metadata_errors({"tags": data["tags"]})
+    if isinstance(data, dict) and isinstance(data.get("lines"), list):
+        errors += keyword_bank.lesson_errors(data["lines"], must)
     if errors:
         return report(errors, "")
     if (EPISODES / safe_slug(name)).exists():
@@ -841,7 +863,10 @@ def shots(cfg, name):
 
 def next_keyword(profile):
     library = story.for_frame(story.load_library(), profile["frame"])
-    return keyword_bank.pick(keyword_bank.load(), library)
+    entry, skipped = keyword_bank.pick(keyword_bank.load(), library)
+    for other, gone in skipped:
+        print(f"skipped {other['keyword']} ({other['overall']}), missing: {', '.join(gone)}", file=sys.stderr)
+    return entry
 
 
 def ping(cfg):
@@ -879,6 +904,7 @@ def main():
     p.add_argument("name")
     p.add_argument("topic", nargs="?", help="leave out to take the next one from the keyword bank")
     p.add_argument("--retries", type=int, default=2)
+    p.add_argument("--keyword", help="the keyword bank entry a typed topic is for")
     p = sub.add_parser("import", help="Validate a draft JSON written elsewhere and save it as an episode")
     p.add_argument("name")
     p.add_argument("draft")
@@ -910,16 +936,21 @@ def main():
                 raise ValueError("--retries must be 0 to 5.")
             if (EPISODES / safe_slug(args.name)).exists():
                 raise ValueError("Episode already exists.")
-            entry = next_keyword(profile) if args.topic is None else None
-            topic = keyword_bank.topic(entry) if entry else args.topic
-            folder = save_episode(args.name, plan(cfg, topic, profile, args.retries))
+            if args.keyword:
+                entry = keyword_bank.find(keyword_bank.load(), args.keyword)
+            else:
+                entry = next_keyword(profile) if args.topic is None else None
+            topic = args.topic if args.topic is not None else keyword_bank.topic(entry)
+            must = entry["must_include"] if entry else []
+            folder = save_episode(args.name, plan(cfg, topic, profile, args.retries, must=must))
             if entry:
                 keyword_bank.mark_used(entry["keyword"], args.name)
             print("Review script and metadata before rendering:", folder)
         elif args.command == "import":
-            if args.keyword:
-                keyword_bank.find(keyword_bank.load(), args.keyword)  # refuse before anything is saved
-            code = import_draft(cfg, profile, args.name, args.draft)
+            must = []
+            if args.keyword:  # refuse before anything is saved
+                must = keyword_bank.find(keyword_bank.load(), args.keyword)["must_include"]
+            code = import_draft(cfg, profile, args.name, args.draft, must)
             if args.keyword and code == 0:
                 keyword_bank.mark_used(args.keyword, args.name)
             return code

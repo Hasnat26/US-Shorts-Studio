@@ -14,20 +14,41 @@ import keyword_bank  # noqa: E402
 import studio  # noqa: E402
 
 
-def entry(keyword, overall, setting="garden", status="unused"):
+def entry(keyword, overall, setting="garden", status="unused", props=(), must=()):
     return {"keyword": keyword, "volume": 1000, "competition": 30.5, "overall": overall,
             "story_idea": "Pip tries " + keyword, "setting": setting, "source": "vidIQ",
-            "checked": "2026-12-27", "status": status, "episode": None}
+            "checked": "2026-12-27", "status": status, "episode": None, "must_include": list(must),
+            "needs": {"settings": [setting], "props": list(props)}}
 
 
 BANK = [entry("used one", 90, status="used"), entry("no art", 80, setting="moon"),
-        entry("first best", 70), entry("second best", 70), entry("low", 50)]
-LIBRARY = {"backgrounds": [{"name": "garden", "file": "backgrounds/garden.jpeg", "setting": "garden"}], "props": []}
+        entry("no prop", 75, props=["soap"]), entry("first best", 70, props=["flower", "red ball"]),
+        entry("second best", 70), entry("low", 50, must=["soap", "rinse"])]
+LIBRARY = {"backgrounds": [{"name": "garden", "file": "backgrounds/garden.jpeg", "setting": "garden", "objects": ["flower"]}],
+           "props": [{"name": "red-ball", "objects": ["red ball"]}]}
 
 
 class PickTests(unittest.TestCase):
     def test_highest_unused_with_a_library_setting_wins_and_ties_keep_bank_order(self):
-        self.assertEqual(keyword_bank.pick(BANK, LIBRARY)["keyword"], "first best")
+        best, skipped = keyword_bank.pick(BANK, LIBRARY)
+        self.assertEqual(best["keyword"], "first best")
+        self.assertEqual([(e["keyword"], gone) for e, gone in skipped],
+                         [("no art", ["setting moon"]), ("no prop", ["prop soap"])])
+
+    def test_lesson_words_must_be_spoken(self):
+        lines = [["a", "pip", "Soaps first!", "x", 0], ["b", "pip", "Now scrubbing.", "x", 0]]
+        self.assertEqual(keyword_bank.lesson_errors(lines, ["soap"]), [])
+        errors = keyword_bank.lesson_errors(lines, ["soap", "scrub", "rinse"])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("scrub, rinse", errors[0])
+
+    def test_blocked_entries_of_the_committed_bank(self):
+        bank = {e["keyword"]: e for e in json.loads((ROOT / "data/keyword-bank.json").read_text(encoding="utf-8"))}
+        for keyword, room in (("brushing teeth for kids", "bathroom"), ("clean up song", "bedroom"),
+                              ("bedtime routine for kids", "bedroom"), ("bedtime routine for kids", "bathroom")):
+            self.assertIn(room, bank[keyword]["needs"]["settings"])
+        self.assertEqual(bank["washing hands for kids"]["must_include"], ["soap", "scrub", "rinse"])
+        self.assertTrue(all(e["must_include"] for e in bank.values()))
 
     def test_nothing_left_is_an_error(self):
         with self.assertRaisesRegex(ValueError, "No unused keyword"):
@@ -72,6 +93,8 @@ class CommandTests(unittest.TestCase):
         code, out = self.run_cli("topic")
         self.assertEqual(code, 0, out)
         self.assertIn("first best", out)
+        self.assertIn("prop soap", out)
+        self.assertIn("setting moon", out)
         self.assertEqual(self.entries()["first best"]["status"], "unused")
 
     def test_plan_without_a_topic_plans_from_the_bank_and_marks_it_used(self):
@@ -103,6 +126,22 @@ class CommandTests(unittest.TestCase):
         with mock.patch.object(studio, "import_draft", return_value=2):
             self.assertEqual(self.run_cli("import", "ep-two", "draft.json", "--keyword", "low")[0], 2)
         self.assertEqual(self.entries()["low"]["status"], "unused")
+
+    def test_plan_with_a_keyword_keeps_the_typed_topic_and_passes_the_lesson(self):
+        code, out = self.run_cli("plan", "ep-one", "my topic", "--keyword", "low")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.plan.call_args.args[1], "my topic")
+        self.assertEqual(self.plan.call_args.kwargs["must"], ["soap", "rinse"])
+        self.assertEqual(self.entries()["low"]["status"], "used")
+
+    def test_import_with_a_keyword_refuses_a_draft_without_the_lesson(self):
+        draft = self.root / "draft.json"
+        draft.write_text(json.dumps({"title": "T", "description": "d",
+                                     "lines": [[i, "pip", "Hi.", "Hi.", 0] for i in ("a", "b", "c")]}), encoding="utf-8")
+        code, out = self.run_cli("import", "ep-two", str(draft), "--keyword", "low")
+        self.assertEqual(code, 2, out)
+        self.assertIn("soap, rinse", out)
+        self.assertFalse((self.root / "episodes").exists())
 
     def test_import_refuses_a_used_or_unknown_keyword_before_saving(self):
         for keyword in ("used one", "nonsense"):

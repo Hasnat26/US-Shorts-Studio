@@ -22,6 +22,8 @@ WEATHER_WORDS = {  # word in a line -> (shot key, values that show it)
     "sunny": ("weather", ("clear",)),
     **dict.fromkeys(("night", "moon", "star"), ("time", ("night",))),
 }
+# Said by a shot's time and weather fields, never an object: judged by the last word, so "night lamp" is fine.
+SKY_WORDS = {"sky", "day", "daytime", "night", "nighttime"}
 # Things a line is likely to name; every library tag is added to these.
 THINGS = ("apple", "ball", "balloon", "bee", "bird", "blanket", "boat", "bridge", "butterfly", "duck", "fish",
           "flower", "frog", "kite", "lantern", "leaf", "nest", "puddle", "rainbow", "tree", "umbrella")
@@ -121,6 +123,12 @@ def shows_errors(data, cast, library=None):
                 errors.append(f"{where}: on is a list of 1 to {MAX_ON_SCREEN} of: {', '.join(cast)}.")
             elif line[1] not in on:
                 errors.append(f"{where}: {line[1]} speaks but is not in on.")
+        named = {s.get("setting") for s in shows.values() if isinstance(s, dict)} | {
+            b.get("setting") for b in library["backgrounds"]}
+        for thing in objects:
+            if tokens(thing)[-1:] and (tokens(thing)[-1] in SKY_WORDS
+                                       or tokens(thing) in [tokens(s) for s in named if isinstance(s, str)]):
+                errors.append(f"{where}: take {thing!r} out of objects; the setting, time and weather fields say it.")
         if setting in outdoor:
             for thing in objects:
                 if words(thing) & INDOOR and words(thing) not in OUTDOOR_BEDS:
@@ -157,7 +165,7 @@ def mention_errors(where, line, shot, cast, absent):
         if not want <= spoken:
             errors.append(f"{where}: mentions has {mention!r} but the line does not say it.")
             continue
-        want -= absent | set(WEATHER_WORDS)  # weather words are checked against the shot above
+        want -= absent | set(WEATHER_WORDS) | SKY_WORDS  # the shot's weather and time fields say these
         shown = any(want <= words(o) or words(o) <= want for o in shot.get("objects", []))
         if want and not shown and not want <= on_screen and not want <= words(shot["setting"]):
             errors.append(f"{where}: the line mentions {mention!r} but its shot does not show it; "

@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 
+import story
+
 BANK = Path(__file__).resolve().parent.parent / "data/keyword-bank.json"
 
 
@@ -9,13 +11,35 @@ def load():
     return json.loads(BANK.read_text(encoding="utf-8-sig"))
 
 
+def missing_art(entry, library):
+    """What the entry "needs" and the library lacks. A prop may also be painted in one of its settings."""
+    needs = entry["needs"]
+    painted = [b for b in library["backgrounds"] if b.get("file")]
+    gone = [f"setting {s}" for s in needs["settings"] if all(b.get("setting") != s for b in painted)]
+    here = [story.words(o) for b in painted if b.get("setting") in needs["settings"] for o in b.get("objects", [])]
+    return gone + [f"prop {p}" for p in needs["props"]
+                   if not story.prop_for(p, library) and story.words(p) not in here]
+
+
 def pick(bank, library):
-    """The highest-scoring unused keyword whose setting has a painting; ties keep the bank's order."""
-    settings = {b.get("setting") for b in library["backgrounds"] if b.get("file")}
-    ready = [e for e in bank if e["status"] == "unused" and e["setting"] in settings]
+    """(entry, skipped): the highest-scoring unused keyword with all its art, ties in bank order, and the
+    higher or lower ones that lack art as (entry, missing)."""
+    ranked = sorted((e for e in bank if e["status"] == "unused"), key=lambda e: -e["overall"])
+    checked = [(e, missing_art(e, library)) for e in ranked]
+    skipped = [(e, gone) for e, gone in checked if gone]
+    ready = [e for e, gone in checked if not gone]
     if not ready:
-        raise ValueError("No unused keyword has a setting in assets/library.json.")
-    return max(ready, key=lambda e: e["overall"])
+        raise ValueError("No unused keyword has all its art in assets/library.json. " + " ".join(
+            f"{e['keyword']}: {', '.join(gone)}." for e, gone in skipped))
+    return ready[0], skipped
+
+
+def lesson_errors(lines, must):
+    """The entry's must_include words that no spoken line says (plurals count, other word forms do not)."""
+    spoken = [story.tokens(line[2]) for line in lines or [] if isinstance(line, list) and len(line) > 2]
+    gone = [m for m in must if not any(t[i:i + len(story.tokens(m))] == story.tokens(m)
+                                       for t in spoken for i in range(len(t)))]
+    return [f"The spoken lines never say: {', '.join(gone)}. Teach each in a line, using that exact word."] if gone else []
 
 
 def find(bank, keyword):
