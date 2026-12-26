@@ -479,9 +479,16 @@ def stage_rig(name, rig_cfg):
     dest = ROOT / "public" / "cast" / name
     dest.mkdir(parents=True, exist_ok=True)
     pub = f"cast/{name}/"
-    files = [p["file"] for p in rig["poses"].values()] + list(rig["mouth"]["files"].values()) + [rig["eyes"]["file"]]
-    for f in files:
+    for f in list(rig["mouth"]["files"].values()) + [rig["eyes"]["file"]]:
         shutil.copyfile(src.parent / f, dest / f)
+    for p in rig["poses"].values():  # the art stays as cut; only the staged copy loses its paper rim
+        try:
+            import sheet_cut
+            from PIL import Image
+            with Image.open(src.parent / p["file"]) as img:
+                sheet_cut.defringe(img).save(dest / p["file"])
+        except (ImportError, OSError):  # no image libraries, or not an image they read
+            shutil.copyfile(src.parent / p["file"], dest / p["file"])
     out = json.loads(json.dumps(rig))
     out["kind"] = "poses"
     for p in out["poses"].values():

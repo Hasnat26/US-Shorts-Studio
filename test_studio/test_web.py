@@ -2,6 +2,7 @@
 import http.client
 import importlib.util
 import json
+import socket
 from pathlib import Path
 import sys
 import tempfile
@@ -225,6 +226,18 @@ class WebHttpTests(Base):
         status, _, _ = self.request("POST", "/api/plan", None, {"Content-Type": "text/plain", "Content-Length": "2"})
         self.assertEqual(status, 403)
         self.planner.assert_not_called()
+
+    def test_refusal_waits_for_the_request_body(self):
+        # answering and closing with the body unread resets the connection on Windows (WinError 10053)
+        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as sock:
+            sock.sendall(f"POST /api/plan HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n"
+                         "Origin: https://evil.example\r\nContent-Length: 5\r\n\r\n".encode())
+            sock.settimeout(0.3)
+            with self.assertRaises(TimeoutError):
+                sock.recv(100)
+            sock.settimeout(5)
+            sock.sendall(b"hello")
+            self.assertIn(b" 403 ", sock.recv(100))
 
     def test_full_flow_over_http(self):
         origin = {"Origin": f"http://127.0.0.1:{self.port}"}

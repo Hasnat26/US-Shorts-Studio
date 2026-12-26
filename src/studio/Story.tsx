@@ -4,7 +4,7 @@ import {Backdrop, scenesOf} from '../components/Backdrop';
 import {Captions} from '../components/Caption';
 import {PosePuppet} from '../components/PosePuppet';
 import {Puppet, type Rig} from '../components/Puppet';
-import {SafeZoneOverlay} from '../components/SafeZone';
+import {SAFE, SafeZoneOverlay} from '../components/SafeZone';
 import {cameraAt, pulse, shake, type CameraKey} from '../lib/camera';
 import {blinkAt, bob} from '../lib/motion';
 import {episode, type Timeline} from '../lib/episode';
@@ -39,10 +39,14 @@ const facePoint = (c: CastEntry) => {
   return {x: c.cx + (base.face[0] - base.w / 2) * k, y: c.bottom - (base.h - base.face[1]) * k};
 };
 
-const ZOOMS = [1.0, 1.14, 1.07];
+const ZOOMS = [1.0, 1.05, 1.025];
 const MOVE = 9; // frames for each push
 
-/** One camera framing per line: wide, close, medium in turn, centred between the frame and the speaker. */
+/**
+ * One camera framing per line: wide, close, medium in turn. Each zoom grows about a point on the
+ * bottom safe line, between the speaker and the middle of the cast, so feet never drop into the
+ * Shorts UI and nobody is pushed past the right safe edge.
+ */
 const lineCamera = (timeline: Timeline, cast: Record<string, CastEntry>): CameraKey[] => {
   const keys: CameraKey[] = [[0, 1, 540, 960]];
   let prev: CameraKey = keys[0];
@@ -51,7 +55,8 @@ const lineCamera = (timeline: Timeline, cast: Record<string, CastEntry>): Camera
     if (!c || l.from <= prev[0]) return;
     const z = ZOOMS[i % ZOOMS.length];
     const f = facePoint(c);
-    const next: CameraKey = [l.from + MOVE, z, 540 + (f.x - 540) * 0.6, 960 + (f.y + 260 - 960) * 0.6];
+    const px = Math.min(700, Math.max(500, f.x));
+    const next: CameraKey = [l.from + MOVE, z, px + (540 - px) / z, SAFE.bottom + (960 - SAFE.bottom) / z];
     keys.push([l.from, prev[1], prev[2], prev[3]], next);
     prev = next;
   });

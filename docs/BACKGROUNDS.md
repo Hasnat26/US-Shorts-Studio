@@ -2,8 +2,8 @@
 
 A video can move between places: each script line may name the background it switches to. Lines
 without one stay where the line before was, and the first line starts on the settings file's
-`background`. When the place changes, the old painting crossfades into the new one over 0.4 s,
-ending as the line starts. Every painting also drifts slowly (a breathing zoom and a small sideways
+`background`. When the place changes, the picture cuts to the new painting (a crossfade showed both at once),
+as the line starts. Every painting also drifts slowly (a breathing zoom and a small sideways
 sway), so a still image feels alive while the characters stay where they are. No blur or
 watercolour filter is added: the paintings and characters are shown as they are.
 
@@ -60,7 +60,7 @@ on the first line it reads **start place** and means the settings file's `backgr
 ## Render
 
 `studio.py render` copies the backgrounds the episode uses into `public/bg/` (git-ignored) and gives
-every line of the timeline its background (`bg`). `src/components/Backdrop.tsx` draws the crossfade
+every line of the timeline its background (`bg`). `src/components/Backdrop.tsx` draws the cut
 and the drift; `Story` accepts `backgroundMotion: false` in its props to keep the paintings still.
 
 ## Making the paintings

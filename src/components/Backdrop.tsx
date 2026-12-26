@@ -1,11 +1,8 @@
 import React from 'react';
-import {AbsoluteFill, Easing, Img, interpolate, staticFile} from 'remotion';
+import {AbsoluteFill, Img, staticFile} from 'remotion';
 
 /** A place the story is in from frame `from` on (a public image path). */
 export type Scene = {readonly from: number; readonly bg: string};
-
-/** Frames of the crossfade into a new place (0.4 s at 30 fps). It ends as the line starts. */
-export const FADE = 12;
 
 /** One scene per change of place: lines carry `bg`; a line without one keeps the place before it. */
 export const scenesOf = (lines: readonly {readonly from: number; readonly bg?: string}[], fallback: string): Scene[] => {
@@ -16,9 +13,6 @@ export const scenesOf = (lines: readonly {readonly from: number; readonly bg?: s
 	}
 	return out;
 };
-
-/** When a scene's crossfade starts: FADE frames before it, but never before the scene ahead of it. */
-const fadeStart = (scenes: readonly Scene[], i: number) => (i === 0 ? 0 : Math.max(scenes[i].from - FADE, scenes[i - 1].from + 1));
 
 /**
  * Slow drift on a still painting so it feels alive: a gentle breathing zoom (1.05 to 1.11, 20 s
@@ -34,16 +28,15 @@ export const drift = (local: number, index: number) => {
 	return {s, x};
 };
 
-const Painting: React.FC<{src: string; local: number; index: number; opacity: number; motion: boolean}> = ({
+const Painting: React.FC<{src: string; local: number; index: number; motion: boolean}> = ({
 	src,
 	local,
 	index,
-	opacity,
 	motion,
 }) => {
 	const {s, x} = motion ? drift(local, index) : {s: 1, x: 0};
 	return (
-		<AbsoluteFill style={{opacity}}>
+		<AbsoluteFill>
 			<Img
 				src={staticFile(src)}
 				style={{
@@ -59,22 +52,11 @@ const Painting: React.FC<{src: string; local: number; index: number; opacity: nu
 };
 
 /**
- * The background of a Story: the current place, crossfading into the next when a line changes it.
- * Clean images only: no blur or watercolour filter, the paintings already carry their texture.
+ * The background of a Story: the current place, cutting to the next as its line starts. (A crossfade
+ * showed both paintings at once.) Clean images only: no blur or watercolour filter.
  */
 export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion?: boolean}> = ({scenes, frame, motion = true}) => {
 	let i = 0;
-	while (i + 1 < scenes.length && frame >= fadeStart(scenes, i + 1)) i++;
-	const start = fadeStart(scenes, i);
-	const opacity =
-		i === 0 ? 1 : interpolate(frame, [start, scenes[i].from], [0, 1], {easing: Easing.inOut(Easing.quad), extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
-	const prev = i > 0 && opacity < 1 ? i - 1 : -1;
-	return (
-		<>
-			{prev >= 0 ? (
-				<Painting src={scenes[prev].bg} local={frame - fadeStart(scenes, prev)} index={prev} opacity={1} motion={motion} />
-			) : null}
-			<Painting src={scenes[i].bg} local={frame - start} index={i} opacity={opacity} motion={motion} />
-		</>
-	);
+	while (i + 1 < scenes.length && frame >= scenes[i + 1].from) i++;
+	return <Painting src={scenes[i].bg} local={frame - scenes[i].from} index={i} motion={motion} />;
 };

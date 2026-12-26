@@ -371,6 +371,7 @@ class Handler(BaseHTTPRequestHandler):
     app = None        # set by make_server
     origins = set()   # allowed Host values, e.g. {"127.0.0.1:8765", "localhost:8765"}
     server_version = "StudioWeb/1"
+    body_read = False  # one instance serves one request (HTTP/1.0)
 
     def log_message(self, fmt, *args):
         if not self.path.startswith("/api/job"):
@@ -395,6 +396,7 @@ class Handler(BaseHTTPRequestHandler):
         if not 0 <= size <= MAX_BODY:
             raise ApiError("Request too large.", 413)
         raw = self.rfile.read(size) if size else b"{}"
+        self.body_read = True
         try:
             return json.loads(raw.decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
@@ -402,7 +404,24 @@ class Handler(BaseHTTPRequestHandler):
 
     # ----- responses
 
+    def drain(self):
+        """Read a body nobody asked for. Closing with it unread resets the connection on Windows."""
+        if self.body_read:
+            return
+        self.body_read = True
+        try:
+            left = min(int(self.headers.get("Content-Length", "0")), 4 * MAX_BODY)
+            self.connection.settimeout(2)  # a client that sends less than it announced
+            while left > 0:
+                chunk = self.rfile.read(min(left, 65536))
+                if not chunk:
+                    break
+                left -= len(chunk)
+        except (ValueError, OSError):
+            pass
+
     def send(self, status, body, ctype, extra=None):
+        self.drain()
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
