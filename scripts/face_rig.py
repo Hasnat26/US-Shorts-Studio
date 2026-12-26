@@ -16,6 +16,10 @@ that pose's PNG, and how big that head is there compared with head-rest.png. "ro
 patches (degrees), "mouth_offset" / "eyes_offset" nudge one patch in pose pixels, and
 "manual": true keeps build from overwriting that pose's numbers. "lift" raises the pose off
 the ground (fraction of its height), for a jump. "shake": true shakes the camera on that pose.
+"body": [top, bottom] is where the body starts and ends in the PNG (top of head to soles). It sets the
+pose's size, so the character is equally tall in every pose. build fills it from the painted outline;
+correct it by hand where something else sticks out (raised wings, a bird's dangling legs), then run
+build again so the face and the flap frames are searched at that size.
 "flap": ["flap-up", "flap-down"] makes a pose loop through other poses' PNGs (wing frames) for as
 long as the character holds it, "flap_fps" frames a second (default 6, three wing beats). build
 pins the head: every frame gets its face anchor (place, size and tilt) by matching the flapping
@@ -103,6 +107,11 @@ def rig_errors(rig, base=None):
             errors.append(f"{where}: rot must be a number of degrees from -45 to 45.")
         if not num(p.get("lift", 0)) or not 0 <= p.get("lift", 0) <= 1:
             errors.append(f"{where}: lift must be 0 to 1.")
+        if "body" in p:
+            b = p["body"]
+            if not (isinstance(b, list) and len(b) == 2 and all(num(v) for v in b) and 0 <= b[0] < b[1]
+                    and (not num(p.get("h")) or b[1] <= p["h"])):
+                errors.append(f"{where}: body must be [top, bottom] inside the PNG.")
         for key in ("manual", "shake"):
             if key in p and not isinstance(p[key], bool):
                 errors.append(f"{where}: {key} must be true or false.")
@@ -209,6 +218,7 @@ def _libs():
 
 
 BG = (250, 244, 231)
+CLEARLY = 0.1  # how much better a match of an unexpected size must score
 
 
 def _gray(img, bg=BG):
@@ -260,13 +270,20 @@ def match(image, tpl, scales, rots=(0,), fill=None):
     return best
 
 
-def find_face(pose_gray, face_tpl, rots=(-12, -6, 0, 6, 12)):
-    """Where (and how big, how tilted) the reference face sits in a pose. Coarse, then fine."""
+def find_face(pose_gray, face_tpl, rots=(-12, -6, 0, 6, 12), around=None):
+    """Where (and how big, how tilted) the reference face sits in a pose. Coarse, then fine.
+
+    around: the head size the pose's body height predicts. A look-alike patch of another size (a
+    foot, a shell) must then match clearly better than the best one near that size to win.
+    """
     k = min(1.0, 64 / face_tpl.shape[0])
     small_img, small_tpl = _resize(pose_gray, k), _resize(face_tpl, k)
-    coarse = match(small_img, small_tpl, np.geomspace(0.45, 2.4, 30))
-    s0 = coarse[1]
+    s0 = match(small_img, small_tpl, np.geomspace(0.45, 2.4, 30))[1]
     fine = match(pose_gray, face_tpl, s0 * np.linspace(0.92, 1.08, 9), rots)
+    if around is not None:
+        near = match(pose_gray, face_tpl, around * np.linspace(0.92, 1.08, 9), rots)
+        if near[0] >= fine[0] - CLEARLY:
+            fine = near
     score, s, r, cx, cy = fine
     # PIL rotates counter-clockwise for positive degrees; screen rotation (CSS) is clockwise
     return {"score": float(score), "x": float(cx), "y": float(cy), "scale": float(s), "rot": -float(r)}
@@ -398,42 +415,63 @@ def eye_offset(pose_gray, ref_gray, parts, pose):
     return [round(float(cx - x), 1), round(float(cy - y), 1)]
 
 
+def body_extent(img):
+    """[top, bottom] rows of the painted figure in an RGBA image."""
+    box = img.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox()
+    return [box[1], box[3]] if box else [0, img.height]
+
+
+def _height(pose):
+    return pose["body"][1] - pose["body"][0]
+
+
 def flap_frames(rig):
     """Names of poses used only as flap frames; a script cannot pick them as a pose."""
     return {x for p in rig["poses"].values() for x in p.get("flap", [])}
 
 
+def match_head(cut, first, q, parts, other=1.0):
+    """Find the pose `first`'s own face (eyes to mouth) in the pose `q`: (score, face, rot).
+
+    Matching a pose's painted face is far steadier than matching the face sheet, and the inner face
+    leaves out what changes between poses (wings, ears, a shell). The size is searched around what
+    the two body heights predict, so art painted at another scale still matches; `other` is a second
+    size to try (wings can fool the height) that must score clearly better to win.
+    """
+    hw, hh = parts["head"]["w"], parts["head"]["h"]
+    fx, fy, s = first["face"]
+    ref = _gray(Image.open(cut / first["file"]).convert("RGBA"))
+    x0, x1 = max(0, round(fx - 0.33 * hw * s)), min(ref.shape[1], round(fx + 0.33 * hw * s))
+    y0, y1 = max(0, round(fy - 0.21 * hh * s)), min(ref.shape[0], round(fy + 0.14 * hh * s))
+    dx, dy = fx - (x0 + x1) / 2, fy - (y0 + y1) / 2  # face point relative to the template centre
+    gray = _gray(Image.open(cut / q["file"]).convert("RGBA"))
+    near, same = (match(gray, ref[y0:y1, x0:x1], k0 * np.linspace(0.9, 1.1, 21), range(-24, 25, 3))
+                  for k0 in (_height(q) / _height(first), other))
+    score, k, r, cx, cy = near if near[0] >= same[0] - CLEARLY else same
+    a = math.radians(-r)  # PIL turns counter-clockwise, the screen and CSS clockwise
+    face = [round(float(cx + (dx * math.cos(a) - dy * math.sin(a)) * k), 1),
+            round(float(cy + (dx * math.sin(a) + dy * math.cos(a)) * k), 1), round(float(s * k), 3)]
+    return score, face, round(float(first.get("rot", 0) - r), 1)
+
+
 def pin_flap_frames(cut, poses, parts, report):
     """Give every flap frame the face of the flapping pose's own head, found by matching that head.
 
-    Matching the pose's painted head is far steadier than matching the face sheet in each frame, and
-    it keeps the head still when the character switches between flapping (idle) and the still pose
+    It keeps the head still when the character switches between flapping (idle) and the still pose
     (speaking). Frames marked "manual" keep their numbers.
     """
-    hw, hh = parts["head"]["w"], parts["head"]["h"]
-    rx, ry = parts["ref"]
-    for name, p in poses.items():
-        frames = p.get("flap") or []
+    for name, first in poses.items():
+        frames = first.get("flap") or []
         if len(frames) < 2:
             continue
-        first = p
-        fx, fy, s = first["face"]
-        ref_gray = _gray(Image.open(cut / first["file"]).convert("RGBA"))
-        x0, y0 = max(0, round(fx - rx * s)), max(0, round(fy - ry * s))
-        x1, y1 = min(ref_gray.shape[1], round(fx + (hw - rx) * s)), min(ref_gray.shape[0], round(fy + (hh - ry) * s))
-        tpl = ref_gray[y0:y1, x0:x1]
-        dx, dy = fx - (x0 + x1) / 2, fy - (y0 + y1) / 2  # face point relative to the template centre
         for other in frames:
             q = poses.get(other)
             if q is None or q.get("manual") or other == name:
                 continue
-            gray = _gray(Image.open(cut / q["file"]).convert("RGBA"))
-            score, k, r, cx, cy = match(gray, tpl, np.linspace(0.94, 1.06, 7), (-4, -2, 0, 2, 4))
-            q["face"] = [round(float(cx + dx * k), 1), round(float(cy + dy * k), 1), round(float(s * k), 3)]
-            q["rot"] = round(float(first.get("rot", 0) - r), 1)  # PIL turns counter-clockwise, CSS clockwise
-            report.append(f"{other}: head pinned to {name}: moved ({q['face'][0] - fx:+.0f}, "
-                          f"{q['face'][1] - fy:+.0f}) px, size x{k:.2f}, tilt {q['rot'] - first.get('rot', 0):+.0f}"
-                          f" deg, match {score:.2f}" + ("  <- check this one" if score < 0.6 else ""))
+            score, q["face"], q["rot"] = match_head(cut, first, q, parts)
+            report.append(f"{other}: head pinned to {name}: tilt {q['rot'] - first.get('rot', 0):+.0f} deg, "
+                          f"size x{q['face'][2] / first['face'][2]:.2f}, match {score:.2f}"
+                          + ("  <- check this one" if score < 0.6 else ""))
 
 
 def build(cut, pose_names, default=None, lift=None, shake=(), flap=None):
@@ -450,20 +488,28 @@ def build(cut, pose_names, default=None, lift=None, shake=(), flap=None):
     old = json.loads(rig_path.read_text(encoding="utf-8-sig")) if rig_path.is_file() else {}
     poses = {}
     report = []
-    for name in pose_names:
+    default = default or pose_names[0]
+    for name in sorted(pose_names, key=lambda n: n != default):  # the default first: it sets the sizes
         if not NAME.fullmatch(name):
             raise ValueError(f"Invalid pose name {name!r}.")
         img = Image.open(cut / f"{name}.png").convert("RGBA")
         prev = old.get("poses", {}).get(name, {})
+        body = prev.get("body") or body_extent(img)
         if prev.get("manual"):
-            poses[name] = {**prev, "file": f"{name}.png", "w": img.width, "h": img.height}
+            poses[name] = {**prev, "file": f"{name}.png", "w": img.width, "h": img.height, "body": body}
             if name in flap:
                 poses[name]["flap"] = list(flap[name])
             report.append(f"{name}: kept your manual anchor")
             continue
-        f = find_face(_gray(img), tpl)
-        p = {"file": f"{name}.png", "w": img.width, "h": img.height,
+        base = poses.get(default)
+        around = base["face"][2] * (body[1] - body[0]) / _height(base) if base else None
+        f = find_face(_gray(img), tpl, around=around)
+        p = {"file": f"{name}.png", "w": img.width, "h": img.height, "body": body,
              "face": [round(f["x"], 1), round(f["y"], 1), round(f["scale"], 3)], "rot": round(f["rot"], 1)}
+        if base:  # the default pose's own face is the better guide when it is found clearly
+            score, face, rot = match_head(cut, base, p, parts, p["face"][2] / base["face"][2])
+            if score >= 0.55:
+                p["face"], p["rot"] = face, rot
         p["eyes_offset"] = eye_offset(_gray(img), ref_gray, parts, p)
         for key in ("mouth_offset", "eyes_offset", "lift", "shake", "flap", "flap_fps"):
             if key in prev:
@@ -477,8 +523,13 @@ def build(cut, pose_names, default=None, lift=None, shake=(), flap=None):
         poses[name] = p
         report.append(f"{name}: face at ({p['face'][0]:.0f}, {p['face'][1]:.0f}) scale {p['face'][2]:.2f} "
                       f"tilt {p['rot']:.0f} match {f['score']:.2f}" + ("  <- check this one" if f["score"] < 0.3 else ""))
+    poses = {n: poses[n] for n in pose_names}
     pin_flap_frames(cut, poses, parts, report)
-    rig = {"version": 1, "default_pose": default or pose_names[0], "head": parts["head"], "ref": parts["ref"],
+    for name in {x for p in poses.values() for x in p.get("flap", [])}:
+        q = poses[name]
+        if not q.get("manual") and "eyes_offset" not in old.get("poses", {}).get(name, {}):
+            q["eyes_offset"] = eye_offset(_gray(Image.open(cut / q["file"]).convert("RGBA")), ref_gray, parts, q)
+    rig = {"version": 1, "default_pose": default, "head": parts["head"], "ref": parts["ref"],
            "mouth": parts["mouth"], "eyes": parts["eyes"], "poses": poses}
     errors = rig_errors(rig, cut)
     if errors:

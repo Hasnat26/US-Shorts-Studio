@@ -13,6 +13,8 @@ export type PoseEntry = {
 	/** where the reference face centre sits in this PNG, and the head's size relative to the face sheet */
 	readonly face: readonly [number, number, number];
 	readonly rot?: number;
+	/** rows where the body starts and ends (head top to soles); sets the pose's size */
+	readonly body?: readonly [number, number];
 	readonly lift?: number;
 	readonly mouth_offset?: readonly [number, number];
 	readonly eyes_offset?: readonly [number, number];
@@ -49,14 +51,21 @@ export const patchPlace = (pose: PoseEntry, patch: PatchBox, ref: readonly [numb
 };
 
 /**
+ * How much bigger to draw `pose`'s PNG than `base`'s: equal body height when both mark their body,
+ * else equal head size.
+ */
+export const sizeRatio = (base: PoseEntry, pose: PoseEntry) =>
+	base.body && pose.body ? (base.body[1] - base.body[0]) / (pose.body[1] - pose.body[0]) : base.face[2] / pose.face[2];
+
+/**
  * Scene placement of a pose. `width` is the scene width of the default pose; every other pose is
- * scaled so the head stays the same size, and lined up on the face so the body does not jump sideways.
+ * scaled so the body stays the same height, and lined up on the face so the body does not jump sideways.
  */
 export const posePlace = (rig: PoseRig, pose: string, cx: number, bottom: number, width: number) => {
 	const base = rig.poses[rig.default_pose];
 	const p = rig.poses[pose] ?? base;
 	const kBase = width / base.w;
-	const k = (kBase * base.face[2]) / p.face[2];
+	const k = kBase * sizeRatio(base, p);
 	const faceX = cx + (base.face[0] - base.w / 2) * kBase;
 	const h = p.h * k;
 	return {pose: p, k, left: faceX - p.face[0] * k, top: bottom - h - (p.lift ?? 0) * h, w: p.w * k, h};
@@ -83,7 +92,7 @@ export const framePlace = (rig: PoseRig, pose: string, frame: string, cx: number
 	if (!fr || frame === pose) return pl;
 	const faceX = pl.left + pl.pose.face[0] * pl.k;
 	const faceY = pl.top + pl.pose.face[1] * pl.k;
-	const k = (pl.k * pl.pose.face[2]) / fr.face[2];
+	const k = pl.k * sizeRatio(pl.pose, fr);
 	// turn the frame about its face so its head has the pose's own tilt (spin, degrees clockwise)
 	const spin = (pl.pose.rot ?? 0) - (fr.rot ?? 0);
 	return {pose: fr, k, left: faceX - fr.face[0] * k, top: faceY - fr.face[1] * k, w: fr.w * k, h: fr.h * k, spin};

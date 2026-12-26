@@ -165,7 +165,7 @@ pre-commit guard blocks `*.mp4`, and `out/` is git-ignored.
 | Channel profiles, bridge skills, vendored YouTube skills | `config/channels/`, `.claude/skills/` | main (PR #1, #2) |
 | Private-only API upload | `scripts/youtube_private_upload.py` | main, not used yet |
 | Local web page at `127.0.0.1:8765` | `scripts/studio_web.py`, `web/` | **unmerged**: draft PR #5, branch `claude/studio-web-ui-rxubtk` |
-| A background per script line (7th item) with crossfade; library in `assets/backgrounds/` | `src/components/Backdrop.tsx` | **unmerged**: branch `claude/per-line-backgrounds-9zux4z`, no PR |
+| A background per script line (7th item) with a clean cut; library in `assets/backgrounds/` | `src/components/Backdrop.tsx` | **unmerged**: branch `claude/per-line-backgrounds-9zux4z`, no PR |
 | Wing-flap frames, `idle_default`, `flap_fps`; plan replies up to 4096 tokens | `scripts/studio.py`, `src/lib/poseRig.ts` | **unmerged**: same branch |
 
 The backgrounds branch already contains PR #5's commits. The trio video uses Mimi's flaps and the

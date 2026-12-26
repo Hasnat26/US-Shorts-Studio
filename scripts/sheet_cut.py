@@ -88,6 +88,23 @@ def alpha_matte(rgb, tol=8.0, seal=3, holes=False, bg=None):
     return alpha, np.clip(clean, 0, 255), bg
 
 
+PAPER = (250, 244, 231)
+
+
+def defringe(img, reach=4, tol=30.0):
+    """Take the pale paper rim off a cut figure: clear paper-like pixels within `reach` of its edge
+    (the ink outline stops it, so pale fur inside stays), then pull the edge in by a pixel."""
+    a = np.asarray(img.convert("RGBA")).copy()
+    rgb = a[..., :3].astype(np.float32)
+    paper = (np.sqrt(((rgb - PAPER) ** 2).sum(axis=2)) < tol) | (rgb >= np.array(PAPER) - 4).all(axis=2)
+    clear = a[..., 3] < 128
+    for _ in range(reach):
+        clear |= ndimage.binary_dilation(clear, DISK) & paper
+    alpha = ndimage.minimum_filter(np.where(clear, 0, a[..., 3]).astype(np.float32), 3)
+    a[..., 3] = ndimage.gaussian_filter(alpha, 0.5).round()
+    return Image.fromarray(a, "RGBA")
+
+
 def find_figures(alpha, join=8, min_part=0.002):
     """Bounding boxes and label masks of separate figures, in reading order."""
     solid = alpha > 0.5

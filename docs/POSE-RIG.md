@@ -70,8 +70,9 @@ Install the image tools once into the voice venv:
             "rig": {"pose_rig": "assets/characters/poses/hero/cut/rig.json"}}
    ```
 
-   `width` is the on-screen width of the default pose. Other poses are scaled so the head stays the
-   same size and lined up on the face. `studio.py render` copies the PNGs into `public/cast/<id>/`.
+   `width` is the on-screen width of the default pose. Other poses are scaled so the body stays the
+   same height (each pose's `"body": [top, bottom]` in `rig.json`; correct it where wings or legs stick out)
+   and lined up on the face. `studio.py render` copies the PNGs into `public/cast/<id>/`.
 
 ## Poses in a script
 
