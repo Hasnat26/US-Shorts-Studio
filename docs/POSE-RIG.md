@@ -96,6 +96,25 @@ use `null` as the sixth item when such a line keeps the default pose.
 `--config` reads another settings file (any `studio.*.local.json` is git-ignored), so the demo cast in
 `studio.local.json` stays as it is.
 
+## Sad mouths and a perch
+
+A pose with another mood can talk with its own mouths. Draw a second face sheet of the same head
+(`head-sad-rest.png` ... `head-sad-m.png`) and name the poses that use it:
+
+```powershell
+& $py scripts\face_rig.py build $art\cut --poses standing,waving,sad --mood sad=sad
+```
+
+If a mouth patch comes out too big or in the wrong place, set its box in `rig.json` (`mouth`, or
+`mouths.sad`), add `"manual": true` to it and run `build` again.
+
+If a pose has eyes much wider than the face sheet's (surprised), a rim can show round the closed-eye
+patch: put `"blink": false` on that pose and it keeps its eyes open.
+
+A character that sits on something can have it as a still picture behind it. Add to `rig.json`, in
+the default pose's pixels (`build` keeps it): `"perch": {"file": "branch.png", "cx": 260, "cy": 610, "w": 700, "h": 120}`.
+A perched character does not bob.
+
 ## Flapping wings (or any loop)
 
 A pose can loop through two or more frames for as long as the character holds it, speaking or not.
@@ -140,9 +159,9 @@ pose has `flap`. On its own lines it takes the pose the script gives it.
 - **Camera:** each line eases to a new framing on the speaker (wide, close, medium in turn).
 - **Idle:** a gentle up-and-down bob.
 
-**Known limit:** the talking mouths all come from one face sheet, usually a happy one. A pose with a
-different mood (sad, worried) shows that happy mouth while it speaks. Until a mood has its own face
-sheet, give speaking lines a neutral or happy pose and use the sad pose for silent moments.
+**Known limit:** the talking mouths come from one face sheet, usually a happy one, so a sad or worried
+pose shows that happy mouth while it speaks unless the mood has its own face sheet (see
+[Sad mouths and a perch](#sad-mouths-and-a-perch)).
 
 Patch placement, used by both `face_rig.py` and `src/lib/poseRig.ts`:
 `centre = face_xy + R(rot) * (patch_centre - ref) * scale + offset`, `size = patch_size * scale`.

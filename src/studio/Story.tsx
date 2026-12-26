@@ -70,7 +70,8 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
   // a pose change can ask for a little camera shake (rig.json: "shake": true)
   let jolt = 0;
   const actors = Object.entries(cast).map(([id, c], i) => {
-    const y = c.bottom + bob(frame, 2, 54, i * 13);
+    // a perched character stays put on its branch
+    const y = c.bottom + (isPoseRig(c.rig) && c.rig.perch ? 0 : bob(frame, 2, 54, i * 13));
     if (!isPoseRig(c.rig)) {
       return <Puppet key={id} rig={c.rig} cx={c.cx} bottom={y} width={c.width}
         blink={blinkAt(frame, 95, i * 19)} mouth={ep.mouthOf(id, frame)} />;
