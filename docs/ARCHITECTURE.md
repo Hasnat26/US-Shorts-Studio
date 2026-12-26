@@ -1,7 +1,7 @@
 # Architecture
 
-US Shorts Studio turns an idea into a reviewed, privately uploaded vertical Short. Since this change it
-has two layers that share one set of files:
+US Shorts Studio turns an idea into a reviewed vertical Short. It has two layers that share one set of
+files. How the channel actually publishes (through YouTube Studio) is in [PIPELINE.md](PIPELINE.md).
 
 - **The studio core** (`scripts/studio.py`, Kokoro, Remotion). Deterministic Python and Node. It checks
   every script before it is voiced, renders locally and uploads only on an explicit command.
@@ -43,7 +43,7 @@ flowchart TD
 
 ## Components
 
-| Component | File | Status |
+| Component | File | Notes |
 |---|---|---|
 | Planner, validator, CLI | `scripts/studio.py` | Existing. Now reads a channel profile, lists every problem in a draft, retries the model with those problems, and has `import`, `validate`, `meta`, `ping` and `channel` commands. |
 | Voice and lip-sync timeline | `scripts/make_episode_audio.py`, `scripts/studio_voices.py` | Existing. Accepts the optional sixth item (pose) on a script line. |
@@ -73,13 +73,14 @@ flowchart TD
 
 | File | Written by | Read by | Shape |
 |---|---|---|---|
-| `studio.local.json` (ignored) | You | Everything in `scripts/` | `llm`, `channel_profile`, `background`, `cast`, `youtube.channel_id`. Example: `config/studio.freellmapi.example.json`. |
+| `studio.local.json` (ignored) | You | `studio.py`, upload | `llm`, `channel_profile`, `background`, `cast`, `youtube.channel_id`. Example: `config/studio.freellmapi.example.json`. |
 | `<profile dir>/profile.json` | You | `studio.py`, upload | `id`, `audience`, `language`, `made_for_kids` (required, true or false), `category_id`, `format`, `story_rules`. `format` may only be stricter than the hard limits: 16 lines, 180 characters spoken, 45 characters per caption, 3 s pause. |
 | `<profile dir>/voice.md` | You | Copied to `~/.claude/youtube/voice.md` by `studio.py channel --activate` | The vendored `voice-template.md` layout. |
-| `src/private/drafts/NAME.json` (ignored) | `studio-episode` or you | `studio.py import` | `{"title", "description", "lines": [[id, speaker, spoken text, caption, pause_seconds], ...]}`. |
+| `src/private/drafts/NAME.json` (ignored) | `studio-episode` or you | `studio.py import` | `{"title", "description", "lines": [[id, speaker, spoken text, caption, pause_seconds, optional pose], ...]}`. |
 | `src/private/episodes/studio-NAME/script.json` | `plan` or `import` | `render`, voice script | `{"lines": [...]}`. |
-| `src/private/episodes/studio-NAME/metadata.json` | `plan`/`import`, then `meta` | upload | `title`, `description`, optional `tags` (15 at most, 500 characters in total), optional `thumbnail` (`text` at most 3 words, `idea`). No other keys. |
-| `timeline.json`, `props.json`, `voices.json` | `render` | Remotion | Unchanged. |
+| `src/private/episodes/studio-NAME/metadata.json` | `plan`/`import`, then `meta` | upload | `title`, `description`, optional `tags` (15 at most, 30 characters each, 500 in total), optional `thumbnail` (`text` at most 3 words, `idea`). No other keys. |
+| `voices.json` | `render` | voice script | Voice, speed and pitch per character. |
+| `timeline.json`, `props.json` | voice script, `render` | Remotion | Frame timing, captions, cast. |
 | `out/studio-NAME.mp4` (ignored) | `render` | You, upload | Unchanged. |
 | `upload-receipt.json` | upload | upload (prevents a second upload) | Now also records `made_for_kids`. |
 
@@ -96,8 +97,8 @@ line per problem with the line number, exit code 2.
 | `render` | Your laptop: Kokoro on CPU, Remotion with Chromium | None. |
 | Upload | Your laptop, Google OAuth in the browser | None. |
 
-Nothing runs in the cloud and nothing costs money, apart from what FreeLLMAPI's providers do with
-the prompts you send them.
+With these defaults only the LLM calls (through FreeLLMAPI's providers) and the upload leave the
+laptop, and nothing costs money.
 
 ### Designed for free models
 
@@ -129,19 +130,20 @@ This keeps several channels (made for kids or not) side by side without touching
 
 ## Privacy
 
-- The real cast, channel names, art and episodes stay in ignored folders (`src/private/`,
-  `scripts/private/`, `public/private/`, `assets/`). Public files use the placeholder cast (`blob`,
-  `bean`) and the two example profiles.
+- Private channel profiles, art and episodes stay in ignored folders (`src/private/`,
+  `scripts/private/`, `public/private/`, `assets/`). The demo and example configs use the placeholder
+  cast (`blob`, `bean`). The Pip's Sunny Forest art in `characters/` is public (CC BY 4.0).
 - The pre-commit guard still blocks private names in staged text.
-- Uploads are private, need `--confirm-upload`, check the authenticated channel ID and write a receipt.
+- Uploads by the script are private, need `--confirm-upload`, check the authenticated channel ID and
+  write a receipt.
 
 ## Open risks and unverified points
 
 1. **Unverified:** whether Claude Desktop in third-party gateway mode loads project skills from
    `.claude/skills/` and can run Python. If it cannot, use the core directly (`studio.py plan`) and
    use the skills from Claude Code CLI only.
-2. **Unverified:** whether FreeLLMAPI needs an API key. If it does, set `STUDIO_LLM_API_KEY` in the
-   shell; never put it in a file.
+2. FreeLLMAPI may need an API key (the owner's local launcher sets one). Set `STUDIO_LLM_API_KEY` in
+   the shell; never put it in the repository.
 3. The vendored skills call `python3`. On Windows that name may open the Microsoft Store instead of
    Python. The bridge skills use `.venv-voice\Scripts\python.exe`; the vendored ones may need
    `python3` on the PATH.
