@@ -73,7 +73,8 @@ Install the image tools once into the voice venv:
 
    `width` is the on-screen width of the default pose. Other poses are scaled so the body stays the
    same height (each pose's `"body": [top, bottom]` in `rig.json`; correct it where wings or legs stick out)
-   and lined up on the face. `studio.py render` copies the PNGs into `public/cast/<id>/`.
+   and lined up on the face. `bottom` is where the soles go: the lowest solid pixel of each PNG is put on
+   that line, so empty rows under the feet do not matter (a perched character keeps the PNG's edge on its branch). `studio.py render` copies the PNGs into `public/cast/<id>/`.
 
 ## Poses in a script
 
@@ -157,7 +158,10 @@ pose has `flap`. On its own lines it takes the pose the script gives it.
 - **Blink:** the closed-eye patch, about every three seconds.
 - **Pose change:** a short stretch (pop) at the feet; a pose with `"shake": true` also shakes the camera.
 - **Camera:** each line eases to a new framing on the speaker (wide, close, medium in turn).
-- **Idle:** a gentle up-and-down bob.
+- **Idle:** a flying character bobs; a standing one breathes from its feet.
+- **Lift:** a pose with `"lift"` (a jump) hops up once when it begins, then lands.
+- **Shadow:** a soft contact shadow on the ground line, lighter and smaller under a flyer. A perched
+  character has none.
 
 **Known limit:** the talking mouths come from one face sheet, usually a happy one, so a sad or worried
 pose shows that happy mouth while it speaks unless the mood has its own face sheet (see

@@ -9,7 +9,8 @@ import {cameraAt, pulse, shake} from '../lib/camera';
 import {layoutOf, lineCamera, onScreen, type Format} from '../lib/layout';
 import {blinkAt, bob} from '../lib/motion';
 import {episode, type Timeline} from '../lib/episode';
-import {flapFrame, poseAt, type MouthShape, type PoseRig} from '../lib/poseRig';
+import {Shadow} from '../components/Shadow';
+import {flapFrame, groundOf, hopAt, idleMotion, poseAt, posePlace, shadowLine, shadowOf, type MouthShape, type PoseRig} from '../lib/poseRig';
 
 type CastEntry = {
   rig: Rig | PoseRig; cx: number; bottom: number; width: number;
@@ -50,12 +51,13 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
   const captions = timeline.lines.filter(l => l.caption).map(l => ({from: l.from, to: l.to, text: l.caption}));
   // a pose change can ask for a little camera shake (rig.json: "shake": true)
   let jolt = 0;
+  const ground = groundOf(Object.values(cast), layout.pivotY);
+  const shadows: React.ReactNode[] = []; // drawn under everyone, so no shadow falls across a neighbour
   const actors = Object.entries(cast).map(([id, c], i) => {
     if (!on.includes(id)) return null; // i stays the cast position, so bob and blink keep their timing
-    // a perched character stays put on its branch
-    const y = c.bottom + (isPoseRig(c.rig) && c.rig.perch ? 0 : bob(frame, 2, 54, i * 13));
+    const sway = bob(frame, 2, 54, i * 13);
     if (!isPoseRig(c.rig)) {
-      return <Puppet key={id} rig={c.rig} cx={c.cx} bottom={y} width={c.width}
+      return <Puppet key={id} rig={c.rig} cx={c.cx} bottom={c.bottom + sway} width={c.width}
         blink={blinkAt(frame, 95, i * 19)} mouth={ep.mouthOf(id, frame)} />;
     }
     const line = timeline.lines.find(l => l.speaker === id && frame >= l.from && frame < l.to);
@@ -67,10 +69,15 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
     const mouth = line ? ((line.vis?.[frame - line.from] ?? 'rest') as MouthShape) : null;
     // wings flap only while the character listens; on its own lines it holds the still pose and talks
     const shown = line ? pose : flapFrame(c.rig, pose, frame, timeline.fps || 30, c.flap_fps);
+    const {dy, stretch} = idleMotion(c.rig, sway);
+    const y = c.bottom + dy;
+    const air = hopAt(frame - since);
+    const shade = shadowOf(c.rig, posePlace(c.rig, pose, c.cx, y, c.width, air), shadowLine(c.rig, c.bottom, ground));
+    if (shade) shadows.push(<Shadow key={id} at={shade} />);
     return <PosePuppet key={id} rig={c.rig} pose={pose} frame={shown}
-      cx={c.cx} bottom={y} width={c.width}
+      cx={c.cx} bottom={y} width={c.width} air={air}
       mouth={mouth} blink={blinkAt(frame, 95, i * 19) > 0.5}
-      squash={since >= 0 ? pulse(frame, since, -0.06, 8) : 1} />;
+      squash={(since >= 0 ? pulse(frame, since, -0.06, 8) : 1) * stretch} />;
   });
   const size = {w: layout.width, h: layout.height};
   const keys = lineCamera(timeline.lines, who => (cast[who] ? facePoint(cast[who]).x : undefined), layout);
@@ -79,6 +86,7 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
   return <AbsoluteFill style={{backgroundColor: '#F7F1E1'}}>
     <AbsoluteFill style={moves ? {transformOrigin: '0 0', transform: moves} : undefined}>
       <Backdrop scenes={scenesOf(timeline.lines, background)} frame={frame} motion={backgroundMotion} layout={layout} />
+      {shadows}
       {actors}
     </AbsoluteFill>
     <Captions lines={captions} layout={layout} />

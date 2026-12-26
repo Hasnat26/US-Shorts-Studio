@@ -22,8 +22,10 @@ export const PosePuppet: React.FC<{
 	readonly flip?: boolean;
 	/** a flap frame of the pose to show instead of its own PNG (see flapFrame) */
 	readonly frame?: string;
-}> = ({rig, pose, cx, bottom, width, mouth = null, blink = false, squash = 1, flip = false, frame}) => {
-	const pl = framePlace(rig, pose, frame ?? pose, cx, bottom, width);
+	/** how much of the pose's lift applies now (see hopAt) */
+	readonly air?: number;
+}> = ({rig, pose, cx, bottom, width, mouth = null, blink = false, squash = 1, flip = false, frame, air}) => {
+	const pl = framePlace(rig, pose, frame ?? pose, cx, bottom, width, air);
 	const spin = 'spin' in pl ? pl.spin : 0;
 	const patch = (src: string, box: PatchBox, kind: 'mouth' | 'eyes') => {
 		const q = patchPlace(pl.pose, box, rig.ref, kind);
@@ -64,7 +66,7 @@ export const PosePuppet: React.FC<{
 				top: pl.top,
 				width: pl.w,
 				height: pl.h,
-				transformOrigin: '50% 100%',
+				transformOrigin: `50% ${pl.soles}px`,
 				transform: `scaleX(${(flip ? -1 : 1) / Math.sqrt(squash)}) scaleY(${squash})`,
 			}}
 		>

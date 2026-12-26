@@ -151,7 +151,26 @@ def load_rig(path):
     errors = rig_errors(rig, path.parent)
     if errors:
         raise ValueError(f"{path}: " + " ".join(errors))
+    for pose in rig["poses"].values():
+        add_feet(pose, path.parent / pose["file"])
     return rig
+
+
+def add_feet(pose, png):
+    """Note where a pose stands: "feet" = the row just under the soles, "foot" = the columns its feet span.
+    PNGs keep empty rows under the soles, so the image edge is not where the character touches the ground."""
+    try:
+        from PIL import Image
+        with Image.open(png) as im:
+            solid = im.convert("RGBA").getchannel("A").point(lambda a: 255 if a >= 128 else 0)
+    except (ImportError, OSError):  # planning needs no image libraries; stage_rig warns when rendering
+        return
+    box = solid.getbbox()
+    if not box:
+        return
+    feet = box[3]
+    band = solid.crop((0, feet - max(1, round((feet - box[1]) * 0.08)), solid.width, feet)).getbbox()
+    pose["feet"], pose["foot"] = feet, [band[0], band[2]]
 
 
 def patch_place(pose, patch, ref, kind):

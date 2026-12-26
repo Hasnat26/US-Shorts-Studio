@@ -16,6 +16,9 @@ export type PoseEntry = {
 	/** rows where the body starts and ends (head top to soles); sets the pose's size */
 	readonly body?: readonly [number, number];
 	readonly lift?: number;
+	/** the row just under the soles and the columns the feet span, read from the PNG by face_rig.load_rig */
+	readonly feet?: number;
+	readonly foot?: readonly [number, number];
 	readonly mouth_offset?: readonly [number, number];
 	readonly eyes_offset?: readonly [number, number];
 	readonly shake?: boolean;
@@ -67,15 +70,57 @@ export const sizeRatio = (base: PoseEntry, pose: PoseEntry) =>
 /**
  * Scene placement of a pose. `width` is the scene width of the default pose; every other pose is
  * scaled so the body stays the same height, and lined up on the face so the body does not jump sideways.
+ * `bottom` is where the soles go; `air` is how much of a pose's "lift" applies (see hopAt).
  */
-export const posePlace = (rig: PoseRig, pose: string, cx: number, bottom: number, width: number) => {
+export const posePlace = (rig: PoseRig, pose: string, cx: number, bottom: number, width: number, air = 1) => {
 	const base = rig.poses[rig.default_pose];
 	const p = rig.poses[pose] ?? base;
 	const kBase = width / base.w;
 	const k = kBase * sizeRatio(base, p);
 	const faceX = cx + (base.face[0] - base.w / 2) * kBase;
 	const h = p.h * k;
-	return {pose: p, k, left: faceX - p.face[0] * k, top: bottom - h - (p.lift ?? 0) * h, w: p.w * k, h};
+	// a perched character sits on its branch, not on the ground: placed by the image edge, as its branch was set up
+	const soles = rig.perch ? p.h : (p.feet ?? p.h);
+	return {pose: p, k, left: faceX - p.face[0] * k, top: bottom - soles * k - (p.lift ?? 0) * air * h, w: p.w * k, h, soles: soles * k};
+};
+
+/** Frames a lifted pose (jumping, cheering) takes to go up and land again. */
+export const HOP = 24;
+
+/** How much of its lift a pose has, `f` frames after it began: one hop, then feet on the ground. */
+export const hopAt = (f: number) => (f > 0 && f < HOP ? Math.sin((Math.PI * f) / HOP) : 0);
+
+/** Neither flying nor perched: its feet belong on the ground. */
+export const grounded = (rig: PoseRig) => !rig.perch && rig.default_pose !== 'flying';
+
+/** The ground line of a scene: where its standing characters are, else `fallback` (the camera's pivot line). */
+export const groundOf = (cast: readonly {readonly rig: unknown; readonly bottom: number}[], fallback: number) => {
+	const feet = cast.filter((c) => (c.rig as PoseRig).kind !== 'poses' || grounded(c.rig as PoseRig)).map((c) => c.bottom);
+	return feet.length ? Math.max(...feet) : fallback;
+};
+
+/** Where a character's shadow falls: under its own feet when it stands, on the scene's ground when it flies. */
+export const shadowLine = (rig: PoseRig, bottom: number, ground: number) => (grounded(rig) ? bottom : ground);
+
+/** Idle life: a flyer bobs in the air; a standing character breathes from its soles, so they never leave the line. */
+export const idleMotion = (rig: PoseRig, bob: number) => {
+	if (rig.perch) return {dy: 0, stretch: 1};
+	return grounded(rig) ? {dy: 0, stretch: 1 + bob * 0.003} : {dy: bob, stretch: 1};
+};
+
+/**
+ * The soft contact shadow of a pose placed by posePlace: centre, size and strength (0 to 1). It stays on
+ * the ground line and gets smaller and fainter the higher the feet are; a flyer's is lighter and smaller.
+ */
+export const shadowOf = (rig: PoseRig, pl: ReturnType<typeof posePlace>, ground: number) => {
+	if (rig.perch) return null;
+	const flies = !grounded(rig);
+	const near = 1 / (1 + Math.max(0, ground - (pl.top + (pl.pose.feet ?? pl.pose.h) * pl.k)) / 300);
+	const [x0, x1] = pl.pose.foot ?? [0, pl.pose.w];
+	// a flyer's thin legs say little about its size, so it goes by the body's width
+	const w = (flies ? pl.w * 0.65 : (x1 - x0) * pl.k * 1.25) * near;
+	const cx = pl.left + (flies ? pl.pose.face[0] : (x0 + x1) / 2) * pl.k;
+	return {cx, cy: ground, w, h: w * 0.22, opacity: (flies ? 0.85 : 1) * near};
 };
 
 /** Flap frames shown per second when neither the rig nor the cast entry says (3 wing beats with two frames). */
@@ -93,8 +138,8 @@ export const flapFrame = (rig: PoseRig, pose: string, f: number, fps = 30, rate?
  * Scene placement of a flap frame: the pose is placed as usual, then the frame is scaled and moved so
  * its own face anchor lands on the pose's face. Wings may reach above or below; the head stays put.
  */
-export const framePlace = (rig: PoseRig, pose: string, frame: string, cx: number, bottom: number, width: number) => {
-	const pl = posePlace(rig, pose, cx, bottom, width);
+export const framePlace = (rig: PoseRig, pose: string, frame: string, cx: number, bottom: number, width: number, air = 1) => {
+	const pl = posePlace(rig, pose, cx, bottom, width, air);
 	const fr = rig.poses[frame];
 	if (!fr || frame === pose) return pl;
 	const faceX = pl.left + pl.pose.face[0] * pl.k;
@@ -102,7 +147,7 @@ export const framePlace = (rig: PoseRig, pose: string, frame: string, cx: number
 	const k = pl.k * sizeRatio(pl.pose, fr);
 	// turn the frame about its face so its head has the pose's own tilt (spin, degrees clockwise)
 	const spin = (pl.pose.rot ?? 0) - (fr.rot ?? 0);
-	return {pose: fr, k, left: faceX - fr.face[0] * k, top: faceY - fr.face[1] * k, w: fr.w * k, h: fr.h * k, spin};
+	return {pose: fr, k, left: faceX - fr.face[0] * k, top: faceY - fr.face[1] * k, w: fr.w * k, h: fr.h * k, soles: (rig.perch ? fr.h : (fr.feet ?? fr.h)) * k, spin};
 };
 
 export type PoseLine = {readonly speaker: string; readonly from: number; readonly to: number; readonly pose?: string};

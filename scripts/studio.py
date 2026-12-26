@@ -156,7 +156,8 @@ def _box(rig, pose, c, flap=None):
     k_base = c["width"] / base["w"]
     k = k_base * ratio(base, p)
     left = c["cx"] + (base["face"][0] - base["w"] / 2) * k_base - p["face"][0] * k
-    top = c["bottom"] - p["h"] * k * (1 + p.get("lift", 0))
+    soles = p["h"] if rig.get("perch") else p.get("feet", p["h"])  # a perched one sits on its branch
+    top = c["bottom"] - k * (soles + p.get("lift", 0) * p["h"])
     if flap:  # scaled and moved so its face lands on the pose's face
         fr = rig["poses"][flap]
         face_x, face_y = left + p["face"][0] * k, top + p["face"][1] * k
@@ -596,6 +597,10 @@ def stage_rig(name, rig_cfg):
                 sheet_cut.defringe(img).save(dest / p["file"])
         except (ImportError, OSError):  # no image libraries, or not an image they read
             shutil.copyfile(src.parent / p["file"], dest / p["file"])
+        face_rig.add_feet(p, dest / p["file"])  # measured on the art that is drawn, not on the source
+        if "feet" not in p:
+            print(f"Warning: could not find the feet in {p['file']} (is Pillow installed?); "
+                  "the image edge is placed on the ground instead.")
     out = json.loads(json.dumps(rig))
     out["kind"] = "poses"
     for p in out["poses"].values():

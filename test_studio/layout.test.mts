@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {drift, layoutOf, lineCamera, onScreen, rainDrop} from '../src/lib/layout.ts';
+import {framePlace, groundOf, HOP, hopAt, idleMotion, posePlace, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
 
 const lines = [{from: 30, speaker: 'a'}, {from: 60, speaker: 'b'}, {from: 90, speaker: 'c'}];
 const faces: Record<string, number> = {a: 100, b: 1850, c: 960};
@@ -46,4 +47,87 @@ test('rain covers the frame, and a Short looks as before', () => {
 	assert.deepEqual(rainDrop(3, 10, layoutOf('9x16')), {x: 411, y: ((3 * 263 + 10 * 25) % 2000) - 40});
 	const xs = Array.from({length: 150}, (_, i) => rainDrop(i, 0, layoutOf('16x9')).x);
 	assert.ok(Math.max(...xs) > 1850);
+});
+
+const pose = {file: 'p.png', w: 100, h: 200, face: [50, 60, 1] as const, feet: 180, foot: [30, 70] as const};
+const rigOf = (default_pose: string, more = {}) => ({kind: 'poses', default_pose, poses: {[default_pose]: pose}, ...more}) as unknown as PoseRig;
+const standing = rigOf('standing');
+const flyer = rigOf('flying');
+const soles = (pl: {top: number; k: number}) => pl.top + pose.feet * pl.k;
+
+test('the soles, not the image edge, sit on the anchor line', () => {
+	assert.equal(soles(posePlace(standing, 'standing', 500, 900, 50)), 900);
+	const hop = {...standing, poses: {standing: {...pose, lift: 0.1}}} as PoseRig;
+	assert.equal(soles(posePlace(hop, 'standing', 500, 900, 50)), 900 - 0.1 * 200 * 0.5);
+});
+
+test('a standing character casts a shadow as wide as its feet, smaller while it hops', () => {
+	const down = shadowOf(standing, posePlace(standing, 'standing', 500, 900, 100), 900)!;
+	assert.equal(down.cx, 500);
+	assert.equal(down.cy, 900);
+	assert.equal(down.w, 40 * 1.25);
+	assert.ok(down.h < down.w / 3);
+	const up = shadowOf(standing, posePlace(standing, 'standing', 500, 830, 100), 900)!;
+	assert.ok(up.w < down.w && up.opacity < down.opacity);
+	assert.equal(up.cy, 900);
+});
+
+test('a flyer casts a lighter, smaller shadow that shrinks as it rises; a perched one casts none', () => {
+	const stand = shadowOf(standing, posePlace(standing, 'standing', 500, 900, 100), 900)!;
+	const low = shadowOf(flyer, posePlace(flyer, 'flying', 500, 800, 100), 900)!;
+	const high = shadowOf(flyer, posePlace(flyer, 'flying', 500, 500, 100), 900)!;
+	assert.ok(low.opacity < stand.opacity && low.w < stand.w);
+	assert.ok(low.opacity > 0.5 && low.w > stand.w * 0.8); // still easy to see
+	assert.ok(high.w < low.w && high.opacity < low.opacity);
+	assert.equal(high.cy, 900);
+	assert.equal(shadowOf(rigOf('perched', {perch: {}}), posePlace(standing, 'standing', 500, 900, 100), 900), null);
+});
+
+test('the ground is where the standing characters are, else the camera pivot line', () => {
+	const cast = [{rig: flyer, bottom: 940}, {rig: standing, bottom: 1420}, {rig: standing, bottom: 1425}];
+	assert.equal(groundOf(cast, 1440), 1425);
+	assert.equal(groundOf([cast[0]], 1440), 1440);
+});
+
+test('only a flyer bobs; a standing character breathes from its soles', () => {
+	assert.deepEqual(idleMotion(flyer, 2), {dy: 2, stretch: 1});
+	assert.deepEqual(idleMotion(standing, 2), {dy: 0, stretch: 1.006});
+	assert.deepEqual(idleMotion(rigOf('perched', {perch: {}}), 2), {dy: 0, stretch: 1});
+});
+
+test('a lifted pose hops once and then stands on the line', () => {
+	assert.equal(hopAt(0), 0);
+	assert.equal(hopAt(HOP / 2), 1);
+	assert.equal(hopAt(HOP), 0);
+	assert.equal(hopAt(300), 0);
+	assert.equal(hopAt(-1), 0);
+	const jump = {...standing, poses: {standing: {...pose, lift: 0.1}}} as PoseRig;
+	assert.equal(soles(posePlace(jump, 'standing', 500, 900, 50, hopAt(300))), 900);
+	assert.equal(soles(posePlace(jump, 'standing', 500, 900, 50, hopAt(HOP / 2))), 890);
+});
+
+test('a standing character casts its shadow on its own line, a flyer on the scene ground', () => {
+	assert.equal(shadowLine(standing, 1300, 1560), 1300);
+	assert.equal(shadowLine(flyer, 940, 1560), 1560);
+});
+
+test('a perched character is placed by the image edge in every pose, so it stays put on its branch', () => {
+	const owl = {...rigOf('perched', {perch: {}}), poses: {perched: pose, waving: {...pose, feet: 190}}} as PoseRig;
+	for (const name of ['perched', 'waving']) assert.equal(posePlace(owl, name, 500, 900, 50).top, 900 - 200 * 0.5);
+});
+
+test('a flap frame still lands its face on the pose once the pose stands on its soles', () => {
+	const bird = {...flyer, poses: {flying: pose, up: {...pose, h: 260, feet: 250, face: [50, 120, 1]}}} as unknown as PoseRig;
+	const still = posePlace(bird, 'flying', 500, 900, 100);
+	const up = framePlace(bird, 'flying', 'up', 500, 900, 100);
+	assert.equal(up.top + 120 * up.k, still.top + 60 * still.k);
+});
+
+test('the pop stretches about the same row that is anchored, on a branch too', () => {
+	const owl = rigOf('perched', {perch: {}});
+	const sat = posePlace(owl, 'perched', 500, 900, 50);
+	assert.equal(sat.top + sat.soles, 900);
+	const stood = posePlace(standing, 'standing', 500, 900, 50);
+	assert.equal(stood.top + stood.soles, 900);
+	assert.equal(sat.soles, 200 * sat.k);
 });
