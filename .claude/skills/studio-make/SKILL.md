@@ -63,7 +63,11 @@ For another cast, read the `cast` keys of the other `studio.*.local.json` files 
    (`--options 3` if the owner wants a choice). Open it and look at it.
 3. Show the thumbnail, title, description, tags, and the full paths of the video, the thumbnail and
    `metadata.json`.
-4. **STOP (approval B).**
+4. Open the finished video for the owner (`Invoke-Item out\studio-<name>.mp4`) and ask them to watch the
+   **whole** MP4: voice, captions, spelling, framing, lesson. Your frame check does not replace this.
+5. **STOP (approval B).** It counts only after the owner confirms they watched the whole video. A plain
+   "yes" or "upload it" without that: ask whether they watched it, and wait. A new render needs a new
+   watch.
 
 ## 4. Upload as Private
 
@@ -79,11 +83,14 @@ Use the `claude-in-chrome` skill. The owner's Chrome is already signed in.
 4. Fill title and description exactly as approved. Audience: **Yes, it's made for kids**. Add the tags
    under **Show more**. Set the thumbnail file. If Studio or the upload tool will not take the
    thumbnail (this can happen for Shorts), stop and tell.
-5. Visibility: **Private**. Save.
-6. Reopen the video's details and confirm channel, title, description, tags, thumbnail, made for kids
-   and Private all saved. A description has been lost silently before. Wait for YouTube's checks and
+5. YouTube's **AI use / altered content** question: answer **No** for our clearly animated cartoon
+   videos. If anything in the video looks realistic (could pass for a real person, place or event), do not
+   answer: stop and ask the owner.
+6. Visibility: **Private**. Save.
+7. Reopen the video's details and confirm channel, title, description, tags, thumbnail, made for kids,
+   the AI use answer and Private all saved. A description has been lost silently before. Wait for YouTube's checks and
    report them.
-7. Give the owner the video link and stop.
+8. Give the owner the video link and stop.
 
 In the title field, type a space after a hashtag such as `#Shorts`, or autocomplete rewrites it.
 
