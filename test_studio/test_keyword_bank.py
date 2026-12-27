@@ -24,6 +24,8 @@ def entry(keyword, overall, setting="garden", status="unused", props=(), must=()
 BANK = [entry("used one", 90, status="used"), entry("no art", 80, setting="moon"),
         entry("no prop", 75, props=["soap"]), entry("first best", 70, props=["flower", "red ball"]),
         entry("second best", 70), entry("low", 50, must=["soap", "rinse"])]
+STORY = {"lines": [["a", "pip", "Hi.", "Hi.", 0]],
+         "shows": {"a": {"setting": "garden", "weather": "clear", "time": "day", "objects": []}}}
 LIBRARY = {"backgrounds": [{"name": "garden", "file": "backgrounds/garden.jpeg", "setting": "garden", "objects": ["flower"]}],
            "props": [{"name": "red-ball", "objects": ["red ball"]}]}
 
@@ -34,6 +36,17 @@ class PickTests(unittest.TestCase):
         self.assertEqual(best["keyword"], "first best")
         self.assertEqual([(e["keyword"], gone) for e, gone in skipped],
                          [("no art", ["setting moon"]), ("no prop", ["prop soap"])])
+
+    def test_a_typed_topic_is_matched_to_keywords_by_their_words(self):
+        bank = [entry(k, 1) for k in ("washing hands for kids", "brushing teeth for kids", "sharing for kids",
+                                      "taking turns for kids", "clean up song", "bedtime story for kids")]
+        for topic, want in (("Why we wash our hands before we eat", ["washing hands for kids"]),
+                            ("Pip brushes their teeth", ["brushing teeth for kids"]),
+                            ("Mimi shares berries", ["sharing for kids"]),
+                            ("Take turns with the ball", ["taking turns for kids"]),
+                            ("Time to clean up", ["clean up song"]),
+                            ("A walk in the garden", [])):
+            self.assertEqual([e["keyword"] for e in keyword_bank.matching(bank, topic)], want, topic)
 
     def test_lesson_words_must_be_spoken(self):
         lines = [["a", "pip", "Soaps first!", "x", 0], ["b", "pip", "Now scrubbing.", "x", 0]]
@@ -47,7 +60,10 @@ class PickTests(unittest.TestCase):
         for keyword, room in (("brushing teeth for kids", "bathroom"), ("clean up song", "bedroom"),
                               ("bedtime routine for kids", "bedroom"), ("bedtime routine for kids", "bathroom")):
             self.assertIn(room, bank[keyword]["needs"]["settings"])
-        self.assertEqual(bank["washing hands for kids"]["must_include"], ["soap", "scrub", "rinse"])
+        washing = bank["washing hands for kids"]
+        self.assertEqual(washing["must_include"], ["soap", "scrub", "rinse", "germs"])
+        self.assertEqual(washing["needs"]["props"], ["water basin", "soap", "towel"])
+        self.assertEqual(washing["status"], "unused")
         self.assertTrue(all(e["must_include"] for e in bank.values()))
 
     def test_nothing_left_is_an_error(self):
@@ -70,7 +86,7 @@ class CommandTests(unittest.TestCase):
         self.root = Path(t.name)
         self.bank = self.root / "keyword-bank.json"
         self.bank.write_text(json.dumps(BANK), encoding="utf-8")
-        self.plan = mock.Mock(return_value={"title": "T", "lines": []})
+        self.plan = mock.Mock(return_value={"title": "T", **STORY})
         for patch in (mock.patch.object(keyword_bank, "BANK", self.bank),
                       mock.patch.object(studio, "EPISODES", self.root / "episodes"),
                       mock.patch.object(studio, "load_config", return_value={"cast": {"pip": {}}}),
@@ -85,6 +101,36 @@ class CommandTests(unittest.TestCase):
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = studio.main()
         return code, out.getvalue()
+
+    def keyword_of(self, name):
+        return json.loads((self.root / "episodes" / ("studio-" + name) / "keyword.json").read_text("utf-8"))["keyword"]
+
+    def test_approve_marks_the_keyword_used_once(self):
+        self.run_cli("plan", "ep-one")
+        for _ in range(2):
+            code, out = self.run_cli("approve", "ep-one")
+            self.assertEqual(code, 0, out)
+        used = self.entries()["first best"]
+        self.assertEqual((used["status"], used["episode"]), ("used", "ep-one"))
+
+    def test_approve_refuses_a_story_that_lost_its_lesson(self):
+        self.run_cli("plan", "ep-one", "my topic", "--keyword", "low")
+        code, out = self.run_cli("approve", "ep-one")
+        self.assertEqual(code, 2, out)
+        self.assertIn("soap, rinse", out)
+        self.assertEqual(self.entries()["low"]["status"], "unused")
+
+    def test_approve_without_a_keyword_leaves_the_bank_alone(self):
+        self.run_cli("plan", "ep-one", "my own topic")
+        before = self.bank.read_bytes()
+        self.assertEqual(self.run_cli("approve", "ep-one")[0], 0)
+        self.assertEqual(self.bank.read_bytes(), before)
+
+    def test_a_keyword_without_its_art_cannot_be_planned(self):
+        code, out = self.run_cli("plan", "ep-one", "my topic", "--keyword", "no prop")
+        self.assertEqual(code, 1, out)
+        self.assertIn("prop soap", out)
+        self.plan.assert_not_called()
 
     def entries(self):
         return {e["keyword"]: e for e in json.loads(self.bank.read_text(encoding="utf-8"))}
@@ -103,8 +149,8 @@ class CommandTests(unittest.TestCase):
         topic = self.plan.call_args.args[1]
         for part in ("first best", "Pip tries first best", "garden"):
             self.assertIn(part, topic)
-        used = self.entries()["first best"]
-        self.assertEqual((used["status"], used["episode"]), ("used", "ep-one"))
+        self.assertEqual(self.entries()["first best"]["status"], "unused")
+        self.assertEqual(self.keyword_of("ep-one"), "first best")
 
     def test_a_failed_plan_leaves_the_keyword_unused(self):
         self.plan.side_effect = ValueError("model failed")
@@ -116,11 +162,15 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(self.run_cli("plan", "ep-one", "my own topic")[0], 0)
         self.assertEqual(self.bank.read_bytes(), before)
 
-    def test_import_with_a_keyword_marks_it_used(self):
-        with mock.patch.object(studio, "import_draft", return_value=0):
+    def test_import_with_a_keyword_records_it(self):
+        def saved(*args):
+            (self.root / "episodes/studio-ep-two").mkdir(parents=True)
+            return 0
+
+        with mock.patch.object(studio, "import_draft", saved):
             code, out = self.run_cli("import", "ep-two", "draft.json", "--keyword", "low")
         self.assertEqual(code, 0, out)
-        self.assertEqual((self.entries()["low"]["status"], self.entries()["low"]["episode"]), ("used", "ep-two"))
+        self.assertEqual((self.keyword_of("ep-two"), self.entries()["low"]["status"]), ("low", "unused"))
 
     def test_import_that_is_invalid_marks_nothing(self):
         with mock.patch.object(studio, "import_draft", return_value=2):
@@ -132,7 +182,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.plan.call_args.args[1], "my topic")
         self.assertEqual(self.plan.call_args.kwargs["must"], ["soap", "rinse"])
-        self.assertEqual(self.entries()["low"]["status"], "used")
+        self.assertEqual(self.keyword_of("ep-one"), "low")
 
     def test_import_with_a_keyword_refuses_a_draft_without_the_lesson(self):
         draft = self.root / "draft.json"

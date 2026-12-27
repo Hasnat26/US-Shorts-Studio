@@ -42,6 +42,34 @@ def lesson_errors(lines, must):
     return [f"The spoken lines never say: {', '.join(gone)}. Teach each in a line, using that exact word."] if gone else []
 
 
+FILLER = {"for", "kid", "a", "an", "the", "to", "of", "song"}
+
+
+def stems(text):
+    """Words without filler, cut to a stem so washing matches wash and sharing matches shares."""
+    out = set()
+    for word in story.tokens(text):
+        if word in FILLER:
+            continue
+        if word.endswith("ing") and len(word) > 5:
+            word = word[:-3]
+        word = word.rstrip("e") or word
+        out.add(word[:-1] if len(word) > 3 and word[-1] == word[-2] else word)
+    return out
+
+
+def matching(bank, topic):
+    """Entries whose keyword a typed topic is about: every word of the keyword is in it."""
+    have = stems(topic)
+    return [e for e in bank if stems(e["keyword"]) <= have]
+
+
+def check_art(entries, library):
+    gone = [f"{e['keyword']}: missing {', '.join(m)}." for e in entries if (m := missing_art(e, library))]
+    if gone:
+        raise ValueError("This topic needs art that is not in assets/library.json yet. " + " ".join(gone))
+
+
 def find(bank, keyword):
     for e in bank:
         if e["keyword"] == keyword and e["status"] == "unused":
@@ -55,6 +83,8 @@ def topic(entry):
 
 def mark_used(keyword, episode):
     bank = load()
+    if any(e["keyword"] == keyword and e["episode"] == episode for e in bank):
+        return  # approved before
     find(bank, keyword).update(status="used", episode=episode)
     temp = BANK.with_suffix(".tmp")  # replaced in one step, so a crash cannot leave half a bank
     temp.write_text(json.dumps(bank, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

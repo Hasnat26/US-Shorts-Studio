@@ -310,12 +310,13 @@
     "setting": "garden",
     "source": "vidIQ",
     "checked": "2026-12-27",
-    "status": "used",
-    "episode": "handwash-before-eating",
+    "status": "unused",
+    "episode": null,
     "must_include": [
       "soap",
       "scrub",
-      "rinse"
+      "rinse",
+      "germs"
     ],
     "needs": {
       "settings": [

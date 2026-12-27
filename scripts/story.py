@@ -24,6 +24,15 @@ WEATHER_WORDS = {  # word in a line -> (shot key, values that show it)
 }
 # Said by a shot's time and weather fields, never an object: judged by the last word, so "night lamp" is fine.
 SKY_WORDS = {"sky", "day", "daytime", "night", "nighttime"}
+# The cast's own body parts are on screen with them and are never separate art. An ID not listed has them all.
+PARTS = {"hand", "finger", "paw", "wing", "feet", "foot"}
+PAWED, WINGED = {"hand", "finger", "paw", "feet", "foot"}, {"wing", "feet", "foot"}
+CAST_PARTS = {**dict.fromkeys(("pip", "bruno", "tito"), PAWED),
+              **dict.fromkeys(("mimi", "ducky", "owl", "grandma-owl"), WINGED)}
+# A general word is shown by any such thing listed in the shot.
+GENERAL = {"food", "snack", "treat"}
+FOODS = {"apple", "berry", "strawberry", "carrot", "cabbage", "vegetable", "fruit", "bread", "banana"}
+NOT_EDIBLE = {"flower", "seed", "bag", "leaf"}
 # Things a line is likely to name; every library tag is added to these.
 THINGS = ("apple", "ball", "balloon", "bee", "bird", "blanket", "boat", "bridge", "butterfly", "duck", "fish",
           "flower", "frog", "kite", "lantern", "leaf", "nest", "puddle", "rainbow", "tree", "umbrella")
@@ -72,6 +81,22 @@ def tokens(text):
 
 def words(text):
     return set(tokens(text))
+
+
+def body_part(name):
+    """The body part a name ends in ("tiny paws" -> "paw"), or None."""
+    last = tokens(name)[-1:]
+    return last[0] if last and last[0] in PARTS else None
+
+
+def has_part(part, shot, cast):
+    return any(part in CAST_PARTS.get(who, PARTS) for who in shot.get("on") or cast)
+
+
+def general_food(name, shot):
+    """A word such as "food" in a shot that already lists something to eat."""
+    return tokens(name)[-1:] != [] and tokens(name)[-1] in GENERAL and any(
+        words(o) & FOODS and not words(o) & NOT_EDIBLE for o in shot.get("objects", []))
 
 
 def outdoor_settings(library):
@@ -129,6 +154,10 @@ def shows_errors(data, cast, library=None):
             if tokens(thing)[-1:] and (tokens(thing)[-1] in SKY_WORDS
                                        or tokens(thing) in [tokens(s) for s in named if isinstance(s, str)]):
                 errors.append(f"{where}: take {thing!r} out of objects; the setting, time and weather fields say it.")
+        for thing in objects:
+            part = body_part(thing)
+            if part and not prop_for(thing, library) and not has_part(part, shot, cast):
+                errors.append(f"{where}: {thing!r} is a body part nobody on screen has; take it out of objects.")
         if setting in outdoor:
             for thing in objects:
                 if words(thing) & INDOOR and words(thing) not in OUTDOOR_BEDS:
@@ -165,6 +194,9 @@ def mention_errors(where, line, shot, cast, absent):
         if not want <= spoken:
             errors.append(f"{where}: mentions has {mention!r} but the line does not say it.")
             continue
+        part = body_part(mention)
+        if (part and has_part(part, shot, cast)) or general_food(mention, shot):
+            continue
         want -= absent | set(WEATHER_WORDS) | SKY_WORDS  # the shot's weather and time fields say these
         shown = any(want <= words(o) or words(o) <= want for o in shot.get("objects", []))
         if want and not shown and not want <= on_screen and not want <= words(shot["setting"]):
@@ -196,6 +228,10 @@ def object_kind(name, shot, cast, library):
     """(kind, status) for one thing a shot names."""
     if name.lower() in cast:
         return "cast", "reuse"
+    if body_part(name) and not prop_for(name, library):
+        return "body part", "reuse"  # never new art; shows_errors rejects one nobody on screen has
+    if general_food(name, shot):
+        return "general word", "reuse"
     base = background_for(shot, library)[0]
     if base and any(words(t) == words(name) for t in base.get("objects", [])):
         return "background object", "reuse"

@@ -1,8 +1,10 @@
 # Story topic research
 
 This is the readable copy. The planner reads `data/keyword-bank.json`, which also records which keywords
-are used: `studio.py topic` prints the next one, `studio.py plan <name>` (no topic) plans it and marks it
-used, and `studio.py import <name> <draft> --keyword "..."` marks one for a hand-written draft.
+are used: `studio.py topic` prints the next one and `studio.py plan <name>` (no topic) plans it. A keyword
+is marked used only by `studio.py approve <name>`, after you approve the shots. A hand-written draft names
+its keyword with `studio.py import <name> <draft> --keyword "..."`. A typed topic that matches a keyword is
+refused while that keyword's art is missing.
 Each bank entry also lists `must_include` (words the lines must say) and `needs` (settings and props).
 `topic` skips entries whose art is not all in `assets/library.json` and says what is missing.
 

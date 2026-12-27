@@ -530,6 +530,7 @@ def plan_prompt(cfg, profile, poses=None, backgrounds=None, must=()):
           "storms stay gentle, never scary. objects: every object or creature the line says is there. "
           "mentions: every visible thing the text names (objects, creatures, weather, body parts like roots), "
           "in the text's words; each must be in objects."
+        + " The characters' own hands, fingers, paws, wings and feet need no object."
         + " Never put the setting, sky, day or night in objects; the setting, time and weather fields say those."
         + on_note
         + (f" The spoken lines must teach these facts, using each word exactly: {', '.join(must)}." if must else "")
@@ -539,6 +540,9 @@ def plan_prompt(cfg, profile, poses=None, backgrounds=None, must=()):
 def plan(cfg, topic, profile=None, retries=2, must=()):
     """Ask the model, check the answer, and send the exact problems back until it passes."""
     profile = profile or load_profile(cfg)
+    if keyword_bank.BANK.is_file():
+        keyword_bank.check_art(keyword_bank.matching(keyword_bank.load(), topic),
+                               story.for_frame(story.load_library(), profile["frame"]))
     poses = cast_poses(cfg["cast"])
     backgrounds = list_backgrounds(cfg)
     messages = [{"role": "system", "content": plan_prompt(cfg, profile, poses, backgrounds, must)},
@@ -861,6 +865,29 @@ def shots(cfg, name):
     return 0
 
 
+def note_keyword(name, keyword):
+    """Which bank entry an episode is for; it counts as used once the shots are approved."""
+    write_json(EPISODES / safe_slug(name) / "keyword.json", {"keyword": keyword})
+
+
+def approve(cfg, name):
+    """The user's yes to the story and shot list: check them once more, then use up the bank keyword."""
+    folder = EPISODES / safe_slug(name)
+    data = read_json(folder / "script.json")
+    if "shows" not in data:
+        raise ValueError("No shot list in this episode yet (docs/STORY-FIRST.md).")
+    note = folder / "keyword.json"
+    keyword = read_json(note)["keyword"] if note.is_file() else None
+    bank = keyword_bank.load() if keyword else []
+    must = next((e["must_include"] for e in bank if e["keyword"] == keyword), [])
+    errors = story.shows_errors(data, cfg["cast"]) + keyword_bank.lesson_errors(data["lines"], must)
+    if errors:
+        return report(errors, "")
+    if keyword:
+        keyword_bank.mark_used(keyword, name)
+    return report([], "approved " + name + (f"; keyword {keyword!r} is now used" if keyword else ""))
+
+
 def next_keyword(profile):
     library = story.for_frame(story.load_library(), profile["frame"])
     entry, skipped = keyword_bank.pick(keyword_bank.load(), library)
@@ -910,6 +937,8 @@ def main():
     p.add_argument("draft")
     p.add_argument("--keyword", help="the keyword bank entry this draft was written for")
     sub.add_parser("topic", help="Print the next topic from the keyword bank")
+    p = sub.add_parser("approve", help="Record your approval of an episode's shots and use up its bank keyword")
+    p.add_argument("name")
     p = sub.add_parser("validate", help="Check a saved episode's script and metadata")
     p.add_argument("name")
     p = sub.add_parser("meta", help="Validate title, description, tags and thumbnail plan and merge them")
@@ -938,13 +967,14 @@ def main():
                 raise ValueError("Episode already exists.")
             if args.keyword:
                 entry = keyword_bank.find(keyword_bank.load(), args.keyword)
+                keyword_bank.check_art([entry], story.for_frame(story.load_library(), profile["frame"]))
             else:
                 entry = next_keyword(profile) if args.topic is None else None
             topic = args.topic if args.topic is not None else keyword_bank.topic(entry)
             must = entry["must_include"] if entry else []
             folder = save_episode(args.name, plan(cfg, topic, profile, args.retries, must=must))
             if entry:
-                keyword_bank.mark_used(entry["keyword"], args.name)
+                note_keyword(args.name, entry["keyword"])
             print("Review script and metadata before rendering:", folder)
         elif args.command == "import":
             must = []
@@ -952,8 +982,10 @@ def main():
                 must = keyword_bank.find(keyword_bank.load(), args.keyword)["must_include"]
             code = import_draft(cfg, profile, args.name, args.draft, must)
             if args.keyword and code == 0:
-                keyword_bank.mark_used(args.keyword, args.name)
+                note_keyword(args.name, args.keyword)
             return code
+        elif args.command == "approve":
+            return approve(cfg, args.name)
         elif args.command == "topic":
             print(keyword_bank.topic(next_keyword(profile)))
         elif args.command == "validate":

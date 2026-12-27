@@ -82,6 +82,46 @@ class ObjectTests(unittest.TestCase):
         self.assertEqual(self.errors([], text="Look at the sky today.", mentions=["sky"]), "")
 
 
+class BlockedTopicTests(unittest.TestCase):
+    def test_a_typed_topic_matching_a_keyword_without_art_is_refused(self):
+        with mock.patch.object(studio, "chat") as chat, \
+                mock.patch.object(studio.story, "load_library", return_value=EMPTY):
+            with self.assertRaisesRegex(ValueError, "washing hands.*prop water basin, prop soap, prop towel"):
+                studio.plan(CFG, "Why we wash our hands before we eat", studio.load_profile({}))
+        chat.assert_not_called()
+
+
+class GeneralThingTests(unittest.TestCase):
+    CAST = {"pip": {}, "mimi": {}}
+
+    def check(self, text, objects, mentions, on=None):
+        shot = {**SHOT, "objects": objects, "mentions": mentions, **({"on": on} if on else {})}
+        data = {"lines": [["a", (on or ["pip"])[0], text, "x", 0]], "shows": {"a": shot}}
+        errors = story.shows_errors(data, self.CAST, EMPTY)
+        new = [r["item"] for r in story.asset_table(data, self.CAST, EMPTY)
+               if r["status"] == "new" and r["kind"] != "background"]
+        return " ".join(errors), new
+
+    def test_cast_body_parts_are_shown_and_never_new_art(self):
+        for part in ("hands", "fingers", "paws", "feet"):
+            self.assertEqual(self.check(f"My {part}!", [], [part]), ("", []), part)
+            self.assertEqual(self.check(f"My {part}!", [part], [part]), ("", []), part)
+        self.assertEqual(self.check("Little wings!", ["wings"], ["little wings"]), ("", []))
+
+    def test_a_part_nobody_on_screen_has_is_an_error_not_new_art(self):
+        errors, new = self.check("My wings!", ["wings"], ["wings"], on=["pip"])
+        self.assertIn("nobody on screen has", errors)
+        self.assertEqual(new, [])
+
+    def test_food_is_shown_by_a_food_object(self):
+        for objects in (["strawberry plant"], ["strawberry plant", "food"], ["carrot"]):
+            errors, new = self.check("Our food!", objects, ["food"])
+            self.assertEqual(errors, "", objects)
+            self.assertNotIn("food", new)
+        errors, _ = self.check("Our food!", ["strawberry flower"], ["food"])
+        self.assertIn("food", errors)
+
+
 class ModelTests(unittest.TestCase):
     def chat(self, llm, failing):
         asked = []
