@@ -5,3 +5,5 @@ torch>=2.6
 kokoro==0.9.4
 misaki==0.9.4
 soundfile
+# reads where each character stands when a scene is rendered
+Pillow

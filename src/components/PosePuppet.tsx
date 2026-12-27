@@ -22,8 +22,10 @@ export const PosePuppet: React.FC<{
 	readonly flip?: boolean;
 	/** a flap frame of the pose to show instead of its own PNG (see flapFrame) */
 	readonly frame?: string;
-}> = ({rig, pose, cx, bottom, width, mouth = null, blink = false, squash = 1, flip = false, frame}) => {
-	const pl = framePlace(rig, pose, frame ?? pose, cx, bottom, width);
+	/** how much of the pose's lift applies now (see hopAt) */
+	readonly air?: number;
+}> = ({rig, pose, cx, bottom, width, mouth = null, blink = false, squash = 1, flip = false, frame, air}) => {
+	const pl = framePlace(rig, pose, frame ?? pose, cx, bottom, width, air);
 	const spin = 'spin' in pl ? pl.spin : 0;
 	const patch = (src: string, box: PatchBox, kind: 'mouth' | 'eyes') => {
 		const q = patchPlace(pl.pose, box, rig.ref, kind);
@@ -41,7 +43,22 @@ export const PosePuppet: React.FC<{
 			/>
 		);
 	};
+	const talk = (pl.pose.mouth ? rig.mouths?.[pl.pose.mouth] : undefined) ?? rig.mouth;
+	const base = rig.perch ? framePlace(rig, rig.default_pose, rig.default_pose, cx, bottom, width) : null;
 	return (
+		<>
+		{base && rig.perch ? (
+			<Img
+				src={staticFile(rig.perch.file)}
+				style={{
+					position: 'absolute',
+					left: base.left + (rig.perch.cx - rig.perch.w / 2) * base.k,
+					top: base.top + (rig.perch.cy - rig.perch.h / 2) * base.k,
+					width: rig.perch.w * base.k,
+					height: rig.perch.h * base.k,
+				}}
+			/>
+		) : null}
 		<div
 			style={{
 				position: 'absolute',
@@ -49,7 +66,7 @@ export const PosePuppet: React.FC<{
 				top: pl.top,
 				width: pl.w,
 				height: pl.h,
-				transformOrigin: '50% 100%',
+				transformOrigin: `50% ${pl.soles}px`,
 				transform: `scaleX(${(flip ? -1 : 1) / Math.sqrt(squash)}) scaleY(${squash})`,
 			}}
 		>
@@ -62,9 +79,10 @@ export const PosePuppet: React.FC<{
 				}}
 			>
 				<Img src={staticFile(pl.pose.file)} style={{position: 'absolute', left: 0, top: 0, width: pl.w, height: pl.h}} />
-				{mouth ? patch(rig.mouth.files[mouth], rig.mouth, 'mouth') : null}
-				{blink ? patch(rig.eyes.file, rig.eyes, 'eyes') : null}
+				{mouth ? patch(talk.files[mouth], talk, 'mouth') : null}
+				{blink && pl.pose.blink !== false ? patch(rig.eyes.file, rig.eyes, 'eyes') : null}
 			</div>
 		</div>
+		</>
 	);
 };

@@ -3,6 +3,7 @@ import {Composition, Folder, Still} from 'remotion';
 import {DemoBackground, PlaceholderArt, StarArt, WORLD_H} from './demo/Art';
 import {DEMO_FRAMES, Demo} from './demo/Demo';
 import {Story, type StoryProps} from './studio/Story';
+import {layoutOf} from './lib/layout';
 import {RIGS} from './demo/Art';
 import demoTimeline from './demo/timeline.json';
 import type {Timeline} from './lib/episode';
@@ -18,7 +19,7 @@ export const RemotionRoot: React.FC = () => (
 			<Composition id="Demo" component={Demo} durationInFrames={DEMO_FRAMES} fps={30} width={1080} height={1920} />
 		</Folder>
 		<Folder name="Studio">
-      <Composition id="Story" component={Story} defaultProps={storyDefaults} durationInFrames={DEMO_FRAMES} fps={30} width={1080} height={1920} calculateMetadata={({props}) => ({durationInFrames: props.timeline.durationInFrames})} />
+      <Composition id="Story" component={Story} defaultProps={storyDefaults} durationInFrames={DEMO_FRAMES} fps={30} width={1080} height={1920} calculateMetadata={({props}) => ({durationInFrames: props.timeline.durationInFrames, width: layoutOf(props.format).width, height: layoutOf(props.format).height})} />
     </Folder>
     <Folder name="Art">
 			<Still id="DemoBackground" component={DemoBackground} width={1080} height={WORLD_H} />

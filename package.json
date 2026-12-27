@@ -7,6 +7,7 @@
   "scripts": {
     "studio": "remotion studio",
     "typecheck": "tsc --noEmit",
+    "test:layout": "node --test test_studio/layout.test.mts",
     "art": "remotion still DemoBackground public/demo/bg.png --scale=2 && remotion still BlobArt public/demo/blob.png && remotion still BeanArt public/demo/bean.png && remotion still StarArt public/demo/star.png",
     "render:demo": "npm run art && remotion render Demo out/demo.mp4 --codec=h264 --crf=18",
     "studio:private": "remotion studio src/private/index.ts",

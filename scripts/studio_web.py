@@ -229,7 +229,8 @@ class StudioApp:
         meta = studio.read_json(meta_path) if meta_path.is_file() else {}
         meta["title"] = str(payload.get("title", "")).strip()
         meta["description"] = str(payload.get("description", "")).strip()
-        studio.write_json(folder / "script.json", {"lines": lines})
+        script = studio.read_json(folder / "script.json")  # keeps the shot list
+        studio.write_json(folder / "script.json", {**script, "lines": lines})
         studio.write_json(meta_path, meta)
         errors = self.errors(name)
         review = folder / "review.json"

@@ -15,7 +15,7 @@ Copy-Item config/studio.example.json studio.local.json
 
 Edit `studio.local.json`. Set `llm.model` to the actual model ID served by your local OpenAI-compatible endpoint. The example assumes an Ollama-compatible server at `http://127.0.0.1:11434/v1`; install and start your chosen server separately. A local model requires disk space and RAM. The first Kokoro run may download model weights and requires an appropriate speech phonemizer on your platform. Review Remotion's licensing before commercial use.
 
-For a remote free provider, set its HTTPS base URL, model ID and `allow_remote: true`. Set `STUDIO_LLM_API_KEY` in the current shell if required. Never commit keys. Free quotas, retention and paid fallback depend on your provider; verify its free-only settings. The planner sends the topic, the character IDs and their pose names, and the profile's audience, language, story rules and length limits.
+For a remote free provider, set its HTTPS base URL, model ID and `allow_remote: true`. Set `STUDIO_LLM_API_KEY` in the current shell if required. To prefer certain models, add `"models": [...]` to `llm`: they are tried in order, then `model` (for example the router's `auto`). Never commit keys. Free quotas, retention and paid fallback depend on your provider; verify its free-only settings. The planner sends the topic, the character IDs and their pose names, the setting and prop names from `assets/library.json` (no pictures; background names when it lists no settings), and the profile's audience, language, story rules and length limits.
 
 ## Using FreeLLMAPI (free models)
 
@@ -25,6 +25,8 @@ To plan with a local FreeLLMAPI router, start from `config/studio.freellmapi.exa
 Copy-Item config/studio.freellmapi.example.json studio.local.json
 .\.venv-voice\Scripts\python.exe scripts/studio.py ping
 ```
+
+A planned reply must include a shot list (`"shows"`) and 3 to 5 plain tags, saved in `metadata.json`; otherwise the problems go back to the model. Tags alone never fail a plan: after the retries the story is saved without them, with a warning.
 
 `ping` sends one tiny request and prints which model answered. The planner checks every reply and
 sends the exact problems back to the model up to two times (`--retries`). See
@@ -64,6 +66,7 @@ The same steps are available on a local page, with a desktop icon: see [Studio w
 
 ```powershell
 .\.venv-voice\Scripts\python.exe scripts/studio.py plan red-apple "A little fox learns to identify a red apple"
+# Or leave the topic out to take the next one from data/keyword-bank.json (`studio.py topic` shows it)
 # Review and edit src/private/episodes/studio-red-apple/script.json and metadata.json
 .\.venv-voice\Scripts\python.exe scripts/studio.py render red-apple
 ```

@@ -38,10 +38,16 @@ Run every command from the repository root.
    item when a line changes place but not pose. Lines without a place stay where the line before was.
    See docs/BACKGROUNDS.md.
 
-5. Run `PY scripts/studio.py import <episode-name> src/private/drafts/<episode-name>.json`.
+   Story first (docs/STORY-FIRST.md): add `"shows"`, one shot per line id, listing everything the line
+   says is there. Use at most 3 settings. Never reword a line to avoid missing art.
+
+5. Run `PY scripts/studio.py import <episode-name> src/private/drafts/<episode-name>.json`. If the idea came from
+   `PY scripts/studio.py topic`, add `--keyword "<the keyword>"`.
 6. If it prints `INVALID`, fix ONLY the listed problems in the draft file and run step 5 again.
    Stop after 3 failed tries and show the user the last problems.
-7. When it prints `OK saved ...`, tell the user the episode name and the next command:
+7. When it prints `OK saved ...`, run `PY scripts/studio.py shots <episode-name>` and show the user
+   the story, shot list and asset table. Stop until they approve.
+8. After approval, run `PY scripts/studio.py approve <episode-name>`, make the `new` art, add it to `assets/library.json`, then run
    `PY scripts/studio.py render <episode-name>`.
 
 ## Rules

@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -14,6 +15,8 @@ import urllib.request
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import face_rig  # noqa: E402  (validation and lip-sync helpers; image libraries load only when needed)
+import keyword_bank
+import story
 
 CONFIG = ROOT / "studio.local.json"
 EPISODES = ROOT / "src/private/episodes"
@@ -120,7 +123,7 @@ def line_background(line):
 
 
 # Hard limits the renderer and voice script accept. A channel profile can only be stricter.
-HARD = {"min_lines": 1, "max_lines": 16, "max_line_chars": 180, "max_caption_chars": 45, "max_pause": 3}
+HARD = {"min_lines": 1, "max_lines": 48, "max_line_chars": 180, "max_caption_chars": 45, "max_pause": 3}
 
 # Used when studio.local.json names no channel_profile. Matches the original kids-only behaviour.
 DEFAULT_PROFILE = {
@@ -138,12 +141,85 @@ DEFAULT_PROFILE = {
 }
 
 
+FRAMES = {"9x16": (1080, 1920), "16x9": (1920, 1080)}
+GROUND_16X9 = 900  # where standing characters' feet go in a 16x9 frame
+# the 16x9 camera zooms up to 1.05 about a point on the ground (src/lib/layout.ts), cutting this much off
+CAMERA_MARGIN_X, CAMERA_MARGIN_TOP, CAMERA_MARGIN_BOTTOM = 54, 43, 9
+SHORT_MAX_LINES = 16
+LONG_MIN_LINES = 8
+
+
+def _box(rig, pose, c, flap=None):
+    """(left, top, right, bottom) of a pose, or of one of its flap frames, in the frame; the same placement
+    as posePlace and framePlace in src/lib/poseRig.ts."""
+    base = rig["poses"][rig["default_pose"]]
+    p = rig["poses"].get(pose, base)
+    height = lambda e: e["body"][1] - e["body"][0]
+    ratio = lambda a, b: height(a) / height(b) if a.get("body") and b.get("body") else a["face"][2] / b["face"][2]
+    k_base = c["width"] / base["w"]
+    k = k_base * ratio(base, p)
+    left = c["cx"] + (base["face"][0] - base["w"] / 2) * k_base - p["face"][0] * k
+    soles = p["h"] if rig.get("perch") else p.get("feet", p["h"])  # a perched one sits on its branch
+    top = c["bottom"] - k * (soles + p.get("lift", 0) * p["h"])
+    if flap:  # scaled and moved so its face lands on the pose's face
+        fr = rig["poses"][flap]
+        face_x, face_y = left + p["face"][0] * k, top + p["face"][1] * k
+        k *= ratio(p, fr)
+        p, left, top = fr, face_x - fr["face"][0] * k, face_y - fr["face"][1] * k
+    return left, top, left + p["w"] * k, top + p["h"] * k
+
+
+def _shown_box(rig, c, held, speaking):
+    """Everything one character covers during a line, as one box (src/studio/Story.tsx picks the pictures).
+    The speaker talks in its held pose and then, in the pause, listens like everyone else: an idle_default
+    character goes back to its default pose, and any pose with flap frames flaps."""
+    rest = rig["default_pose"] if c.get("idle_default") else held
+    boxes = [_box(rig, held, c)] if speaking else []
+    boxes += [_box(rig, rest, c, f) for f in rig["poses"].get(rest, {}).get("flap") or [None]]
+    left, top, right, bottom = zip(*boxes)
+    return min(left), min(top), max(right), max(bottom)
+
+
+def frame_errors(data, cast, rigs, frame):
+    """16x9 only: who would be cut off, overlap a neighbour or miss the ground line, following the pictures
+    each line really shows. rigs = {character: its loaded pose rig}."""
+    if frame != "16x9":
+        return []
+    width, height = FRAMES[frame]
+    shown = {line[0]: data["shows"][line[0]].get("on") or list(cast) for line in data["lines"]}
+    seen = [name for name in cast if any(name in on for on in shown.values())]
+    errors = [f"{name} has no pose rig; a 16x9 episode needs one for every character on screen."
+              for name in seen if name not in rigs]
+    # shortcut: a flying or perched character is known only by its default pose; add a rig field if one walks too
+    errors += [f"{name} stands at bottom {cast[name]['bottom']}, not on the ground line {GROUND_16X9}."
+               for name, rig in rigs.items()
+               if name in seen and not rig.get("perch") and rig["default_pose"] != "flying" and cast[name]["bottom"] != GROUND_16X9]
+    held = {}
+    for n, line in enumerate(data["lines"], 1):
+        speaker = line[1]
+        held[speaker] = line_pose(line) or (rigs.get(speaker) or {}).get("default_pose")
+        boxes = []
+        for name in shown[line[0]]:
+            rig = rigs.get(name)
+            if not rig:
+                continue
+            box = _shown_box(rig, cast[name], held.get(name) or rig["default_pose"], name == speaker)
+            if box[0] < CAMERA_MARGIN_X or box[1] < CAMERA_MARGIN_TOP or box[2] > width - CAMERA_MARGIN_X \
+                    or box[3] > height - CAMERA_MARGIN_BOTTOM:
+                errors.append(f"line {n}: {name} is partly outside the frame once the camera pushes in.")
+            for other, o in boxes:
+                if min(box[2], o[2]) - max(box[0], o[0]) > 20 and min(box[3], o[3]) - max(box[1], o[1]) > 20:
+                    errors.append(f"line {n}: {other} and {name} overlap.")
+            boxes.append((name, box))
+    return errors
+
+
 def load_profile(cfg):
     """The channel profile named by studio.local.json, or the built-in default."""
     rel = cfg.get("channel_profile")
     if not rel:
         prof = json.loads(json.dumps(DEFAULT_PROFILE))
-        prof["dir"] = None
+        prof["dir"], prof["frame"] = None, "9x16"
         return prof
     path = (ROOT / rel).resolve()
     if not path.is_relative_to(ROOT.resolve()) or not path.is_file():
@@ -156,11 +232,16 @@ def load_profile(cfg):
     if not re.fullmatch(r"[0-9]{1,3}", str(prof.get("category_id", ""))):
         raise ValueError("Channel profile needs a YouTube category_id such as \"27\".")
     fmt = {**DEFAULT_PROFILE["format"], **prof.get("format", {})}
+    if prof.get("frame") == "16x9" and "min_lines" not in prof.get("format", {}):
+        fmt["min_lines"] = LONG_MIN_LINES
     for key, value in fmt.items():
         if key not in HARD or type(value) not in (int, float):
             raise ValueError("Unknown or invalid format setting: " + key)
         if key != "min_lines" and value > HARD[key]:
             raise ValueError(f"format.{key} may be at most {HARD[key]}.")
+    frame = prof.get("frame", "9x16")
+    if frame == "9x16" and fmt["max_lines"] > SHORT_MAX_LINES:
+        raise ValueError(f"format.max_lines may be at most {SHORT_MAX_LINES} for a 9x16 Short.")
     if not 1 <= fmt["min_lines"] <= fmt["max_lines"]:
         raise ValueError("format.min_lines must be between 1 and max_lines.")
     rules = prof.get("story_rules", [])
@@ -169,6 +250,8 @@ def load_profile(cfg):
     prof["format"] = fmt
     prof.setdefault("audience", "a general audience")
     prof.setdefault("language", "English")
+    if prof.setdefault("frame", "9x16") not in FRAMES:
+        raise ValueError("Channel profile frame must be one of: " + ", ".join(FRAMES) + ".")
     prof["dir"] = path.parent
     return prof
 
@@ -193,7 +276,9 @@ def episode_errors(data, cast, fmt=None, poses=None, backgrounds=None):
         errors.append("description must be a string of at most 5000 characters.")
     lo, hi = max(fmt["min_lines"], HARD["min_lines"]), min(fmt["max_lines"], HARD["max_lines"])
     if not isinstance(lines, list) or not lo <= len(lines) <= hi:
-        errors.append(f"lines must be a list of {lo} to {hi} items.")
+        short = (f" There are {len(lines)}; the minimum is {lo}. Add real story steps that teach or move the "
+                 "story on; do not pad or repeat lines.") if isinstance(lines, list) and len(lines) < lo else ""
+        errors.append(f"lines must be a list of {lo} to {hi} items." + short)
         return errors
     seen = set()
     for n, line in enumerate(lines, 1):
@@ -234,6 +319,8 @@ def episode_errors(data, cast, fmt=None, poses=None, backgrounds=None):
             errors.append(f"{where}: caption is {size} characters; it must be 1 to {fmt['max_caption_chars']}.")
         if type(pause) not in (int, float) or not 0 <= pause <= fmt["max_pause"]:
             errors.append(f"{where}: pause must be a number from 0 to {fmt['max_pause']}.")
+    if "shows" in data:
+        errors += story.shows_errors(data, cast)
     return errors
 
 
@@ -249,7 +336,7 @@ def metadata_errors(meta):
     if not isinstance(meta, dict):
         return ["Metadata must be a JSON object."]
     errors = []
-    allowed = {"title", "description", "tags", "thumbnail"}
+    allowed = {"title", "description", "tags", "thumbnail", "model"}
     extra = sorted(set(meta) - allowed)
     if extra:
         errors.append("Unknown metadata keys: " + ", ".join(extra) + ". Allowed: " + ", ".join(sorted(allowed)) + ".")
@@ -264,6 +351,8 @@ def metadata_errors(meta):
         errors.append("tags must be a list of strings of 1 to 30 characters.")
     elif len(tags) > 15 or sum(len(t) + (2 if " " in t else 0) for t in tags) + max(len(tags) - 1, 0) > 500:
         errors.append("Use at most 15 tags and 500 characters of tags in total.")
+    if "model" in meta and not isinstance(meta["model"], str):
+        errors.append("model must be a string.")
     thumb = meta.get("thumbnail")
     if thumb is not None:
         if not isinstance(thumb, dict) or set(thumb) - {"text", "idea"}:
@@ -339,10 +428,22 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def chat(llm, messages, max_tokens=1400):
-    url = endpoint(llm)
-    model = llm.get("model", "")
+    """Ask the preferred llm.models in order, then llm.model (the router's own choice, such as auto)."""
+    preferred, model = llm.get("models", []), llm.get("model", "")
+    if not isinstance(preferred, list) or not all(isinstance(m, str) and m for m in preferred):
+        raise ValueError("llm.models must be a list of model names.")
     if not model or model == "REPLACE_WITH_LOCAL_MODEL":
         raise ValueError("Set your model name in studio.local.json.")
+    for name in preferred:
+        try:
+            return chat_model(llm, name, messages, max_tokens)
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
+            print(f"Model {name} failed ({e}); trying the next one.", file=sys.stderr)
+    return chat_model(llm, model, messages, max_tokens)
+
+
+def chat_model(llm, model, messages, max_tokens):
+    url = endpoint(llm)
     body = json.dumps({"model": model, "messages": messages,
                        "temperature": 0.7, "max_tokens": max_tokens}).encode()
     headers = {"Content-Type": "application/json"}
@@ -358,53 +459,121 @@ def chat(llm, messages, max_tokens=1400):
     return reply["choices"][0]["message"]["content"] or "", reply.get("model", model)
 
 
-def plan_prompt(cfg, profile, poses=None, backgrounds=None):
+def library_note(frame, backgrounds, limit=20):
+    """Where a shot should happen and what it should hold, from the art that exists. Without library
+    settings, the background names stand in for them."""
+    library = story.for_frame(story.load_library(), frame)
+    settings = list(dict.fromkeys(b["setting"] for b in library["backgrounds"] if b.get("file") and b.get("setting")))
+    settings = settings or list(backgrounds or [])
+    props = list(dict.fromkeys(p["objects"][0] for p in library["props"] if p.get("objects")))
+    places = {b.get("setting"): b["place"] for b in library["backgrounds"] if b.get("place")}
+    named = [f"{s} ({places[s]})" if s in places else s for s in settings[:limit]]
+    note = f" Prefer these settings: {', '.join(named)}." if settings else ""
+    if places:
+        note += " No indoor things (bed, pillow, blanket) outdoors."
+    return note + (f" Prefer these objects: {', '.join(props[:limit])}." if props else "")
+
+
+def shot_list_errors(data):
+    """A planned episode needs a shot list; a hand-written draft is only held to it at render time."""
+    if not isinstance(data, dict):
+        return []  # reported by the script validator
+    if "shows" in data:
+        shows = data["shows"] if isinstance(data["shows"], dict) else {}
+        bare = [str(k) for k, shot in shows.items() if isinstance(shot, dict) and "mentions" not in shot]
+        return [f'Add "mentions" to the shot of: {", ".join(bare)}.'] if bare else []
+    ids = ", ".join(str(line[0]) for line in data.get("lines") or [] if isinstance(line, list) and line)
+    return ['There is no "shows" key. Add "shows": one shot per line id (' + ids + '), each '
+            '{"setting", "weather", "time", "objects"}.']
+
+
+def tag_errors(data):
+    """Tags are wanted but optional: the planner asks again, then keeps the story without them."""
+    tags = data.get("tags") if isinstance(data, dict) else None
+    if isinstance(tags, list) and 3 <= len(tags) <= 5 and all(plain_tag(t) for t in tags):
+        return []
+    return ["tags must be a list of 3 to 5 plain words or short phrases, no # or punctuation, "
+            "each under 30 characters."]
+
+
+def plain_tag(tag):
+    """Letters, digits and combining marks of any language, with spaces, hyphens and apostrophes."""
+    return (isinstance(tag, str) and bool(tag.strip()) and len(tag) < 30
+            and all(c in " -'\u2019\u200c\u200d" or unicodedata.category(c)[0] in "LMN" for c in tag))
+
+
+def plan_prompt(cfg, profile, poses=None, backgrounds=None, must=()):
     fmt = profile["format"]
     pose_note = "".join(
         f" {who} can also take a pose: add it as a sixth item, one of: {', '.join(names)}."
         for who, names in (poses or {}).items())
-    if backgrounds:
-        pose_note += (
-            " Each scene takes place somewhere: add the place as a seventh item on the first line and on every "
-            "line where the story moves to a new place, one of: " + ", ".join(backgrounds) + ". "
-            "Lines without it stay in the same place. Pick the place that fits what is said, and change "
-            "place only when the story moves. When such a line has no pose, use null as the sixth item.")
+    wide = profile["frame"] == "16x9"
+    kind = "landscape YouTube episode" if wide else "vertical YouTube Short"
+    on_note = (' Each shot also has "on": the 1 to 4 speakers drawn during that line, the line\'s speaker '
+               "among them.") if wide else ""
     return (
-        f"Write an original script for one vertical YouTube Short for {profile['audience']}, "
+        f"Write an original script for one {kind} for {profile['audience']}, "
         f"in {profile['language']}. " + " ".join(profile.get("story_rules", [])) + " "
-        "Return ONLY one JSON object, no other text, with keys title, description, lines. "
+        "Return ONLY one JSON object, no other text, with keys title, description, tags, lines. "
+        "tags: 3 to 5 plain words or short phrases, no #, each under 30 characters. "
         "lines is a list; each item is [id, speaker, spoken text, caption, pause_seconds]. "
-        f"Use {fmt['min_lines']} to {fmt['max_lines']} lines. "
+        f"Use {fmt['min_lines']} to {fmt['max_lines']} lines, each adding something; never pad. "
         f"Spoken text at most {fmt['max_line_chars']} characters, caption at most "
         f"{fmt['max_caption_chars']} characters, pause 0 to {fmt['max_pause']} seconds. "
         "ids are unique lowercase words such as hook, middle, end. "
         "Allowed speakers: " + ", ".join(cfg["cast"]) + ". "
         'Example item: ["hook", "' + next(iter(cfg["cast"])) + '", "Look up!", "Look *up*!", 0.5]'
         + pose_note
+        + '\nAlso return "shows": one shot per line id, {"setting", "weather", "time", "objects", "mentions"}. '
+          "setting: a place name; at most 3 settings." + library_note(profile["frame"], backgrounds)
+        + f" weather: {'/'.join(story.WEATHER)}; time: {'/'.join(story.TIMES)}; change them only with the story, "
+          "storms stay gentle, never scary. objects: every object or creature the line says is there. "
+          "mentions: every visible thing the text names (objects, creatures, weather, body parts like roots), "
+          "in the text's words; each must be in objects."
+        + " The characters' own hands, fingers, paws, wings and feet need no object."
+        + " Never put the setting, sky, day or night in objects; the setting, time and weather fields say those."
+        + on_note
+        + (f" The spoken lines must teach these facts, using each word exactly: {', '.join(must)}." if must else "")
     )
 
 
-def plan(cfg, topic, profile=None, retries=2):
+def plan(cfg, topic, profile=None, retries=2, must=()):
     """Ask the model, check the answer, and send the exact problems back until it passes."""
     profile = profile or load_profile(cfg)
+    if keyword_bank.BANK.is_file():
+        keyword_bank.check_art(keyword_bank.matching(keyword_bank.load(), topic),
+                               story.for_frame(story.load_library(), profile["frame"]))
     poses = cast_poses(cfg["cast"])
     backgrounds = list_backgrounds(cfg)
-    messages = [{"role": "system", "content": plan_prompt(cfg, profile, poses, backgrounds)},
+    messages = [{"role": "system", "content": plan_prompt(cfg, profile, poses, backgrounds, must)},
                 {"role": "user", "content": topic}]
-    problems = []
+    problems, untagged = [], None  # untagged: the latest good story whose tags were not
     for attempt in range(retries + 1):
         # room for reasoning models, whose thinking counts against max_tokens and can cut the JSON short
-        content, _ = chat(cfg["llm"], messages, max_tokens=int(cfg["llm"].get("max_tokens", 4096)))
+        room = max(4096, 250 * profile["format"]["max_lines"])  # a long script with its shot list
+        try:
+            content, model = chat(cfg["llm"], messages, max_tokens=int(cfg["llm"].get("max_tokens", room)))
+        except (ValueError, OSError) as e:
+            if untagged is None:
+                raise
+            print(f"Attempt {attempt + 1}: {e}", file=sys.stderr)
+            break
         try:
             data = extract_json(content)
-            problems = episode_errors(data, cfg["cast"], profile["format"], poses, backgrounds)
+            problems = (episode_errors(data, cfg["cast"], profile["format"], poses, backgrounds)
+                        + shot_list_errors(data)
+                        + keyword_bank.lesson_errors(data.get("lines") if isinstance(data, dict) else [], must))
+            bad_tags = tag_errors(data)
+            if not problems and bad_tags:
+                untagged = {**data, "model": model}
+            problems += bad_tags
         except ValueError as e:  # json.JSONDecodeError is a ValueError
             problems = ["Your reply was not one valid JSON object: " + str(e)]
             saved = save_raw_reply(attempt + 1, content)
             print(f"Attempt {attempt + 1}: reply of {len(content or '')} characters, saved to "
                   f"{saved.relative_to(ROOT)}: {reply_preview(content)}", file=sys.stderr)
         if not problems:
-            return data
+            return {**data, "model": model}
         last = attempt == retries
         print(f"Attempt {attempt + 1}: {len(problems)} problem(s)"
               + ("." if last else "; asking the model to fix them."), file=sys.stderr)
@@ -415,14 +584,17 @@ def plan(cfg, topic, profile=None, retries=2):
         messages += [{"role": "assistant", "content": content},
                      {"role": "user", "content": "Fix these problems and return the whole corrected JSON object only:\n- "
                       + "\n- ".join(problems)}]
+    if untagged is not None:
+        print("Warning: no tags saved; the model did not give usable ones. The story is kept.", file=sys.stderr)
+        return {k: v for k, v in untagged.items() if k != "tags"}
     raise ValueError("The model's script still fails validation: " + " ".join(problems))
 
 
 def save_episode(name, data):
     folder = EPISODES / safe_slug(name)
     folder.mkdir(parents=True, exist_ok=False)
-    write_json(folder / "script.json", {"lines": data["lines"]})
-    write_json(folder / "metadata.json", {"title": data["title"], "description": data["description"]})
+    write_json(folder / "script.json", {k: data[k] for k in ("lines", "shows") if k in data})
+    write_json(folder / "metadata.json", {k: data[k] for k in ("title", "description", "tags", "model") if k in data})
     return folder
 
 
@@ -437,7 +609,21 @@ def render(cfg, name):
     meta = read_json(folder / "metadata.json")
     poses = cast_poses(cfg["cast"])
     library = list_backgrounds(cfg)
-    validate_episode({**meta, **data}, cfg["cast"], poses=poses, backgrounds=library)
+    profile = load_profile(cfg)
+    frame = profile["frame"]
+    # a Short keeps its own cap: only a 16x9 episode may use the long-form line count
+    fmt = {**HARD, "max_lines": SHORT_MAX_LINES if frame == "9x16" else profile["format"]["max_lines"]}
+    validate_episode({**meta, **data}, cfg["cast"], fmt, poses=poses, backgrounds=library)
+    if "shows" not in data:
+        raise ValueError("No shot list: add \"shows\" to script.json before rendering (docs/STORY-FIRST.md).")
+    assets_lib = story.for_frame(story.load_library(), frame)
+    absent = story.missing(data, cfg["cast"], assets_lib)
+    if absent:
+        raise ValueError("Missing art, so nothing was rendered: " + "; ".join(absent) + ".")
+    loaded = {k: face_rig.load_rig(pose_rig_path(cfg["cast"][k]["rig"]["pose_rig"])) for k in poses}
+    bad = frame_errors(data, cfg["cast"], loaded, frame)
+    if bad:
+        raise ValueError(" ".join(bad))
     out = ROOT / "out" / (slug + ".mp4")
     if out.exists():
         raise ValueError("Output already exists; choose a new episode name or move the old output.")
@@ -447,8 +633,8 @@ def render(cfg, name):
     if cfg["background"] == "demo/bg.png" and not (ROOT / "public/demo/bg.png").exists():
         run([npm, "run", "art"])
     rigs = {k: stage_rig(k, v["rig"]) if k in poses else v["rig"] for k, v in cfg["cast"].items()}
-    staged = stage_backgrounds(used_backgrounds(cfg, data["lines"], library))
-    default_bg = staged.get(cfg["background"], cfg["background"])
+    staged = stage_art(data["shows"], cfg["cast"], assets_lib)
+    default_bg = staged[story.background_for(data["shows"][data["lines"][0][0]], assets_lib)[0]["name"]]
     assets = [default_bg] + [r["file"] for k, r in rigs.items() if k not in poses]
     for asset in assets:
         p = (ROOT / "public" / asset).resolve()
@@ -460,8 +646,9 @@ def render(cfg, name):
     env = {**os.environ, "STUDIO_VOICES_FILE": str(voices)}
     run([sys.executable, "scripts/make_episode_audio.py", str(folder)], env)
     timeline = add_poses_and_mouths(read_json(folder / "timeline.json"), data["lines"], poses)
-    timeline = add_backgrounds(timeline, data["lines"], default_bg, staged)
-    props = {"timeline": timeline, "background": default_bg, "cast": {
+    timeline = story.add_shots(timeline, data["shows"], cfg["cast"], assets_lib, staged)
+    story.mix_weather(ROOT / "public" / slug / "narration.wav", timeline["lines"], timeline.get("fps", 30))
+    props = {"timeline": timeline, "format": frame, "background": default_bg, "cast": {
         k: {"rig": rigs[k], **{x: v[x] for x in ("cx", "bottom", "width", "idle_default", "flap_fps") if x in v}}
         for k, v in cfg["cast"].items()
     }}
@@ -479,7 +666,9 @@ def stage_rig(name, rig_cfg):
     dest = ROOT / "public" / "cast" / name
     dest.mkdir(parents=True, exist_ok=True)
     pub = f"cast/{name}/"
-    for f in list(rig["mouth"]["files"].values()) + [rig["eyes"]["file"]]:
+    sets = [rig["mouth"], *rig.get("mouths", {}).values()]
+    extra = [rig["eyes"]["file"]] + ([rig["perch"]["file"]] if "perch" in rig else [])
+    for f in [f for m in sets for f in m["files"].values()] + extra:
         shutil.copyfile(src.parent / f, dest / f)
     for p in rig["poses"].values():  # the art stays as cut; only the staged copy loses its paper rim
         try:
@@ -489,11 +678,18 @@ def stage_rig(name, rig_cfg):
                 sheet_cut.defringe(img).save(dest / p["file"])
         except (ImportError, OSError):  # no image libraries, or not an image they read
             shutil.copyfile(src.parent / p["file"], dest / p["file"])
+        face_rig.add_feet(p, dest / p["file"])  # measured on the art that is drawn, not on the source
+        if "feet" not in p:
+            print(f"Warning: could not find the feet in {p['file']} (is Pillow installed?); "
+                  "the image edge is placed on the ground instead.")
     out = json.loads(json.dumps(rig))
     out["kind"] = "poses"
     for p in out["poses"].values():
         p["file"] = pub + p["file"]
-    out["mouth"]["files"] = {k: pub + f for k, f in out["mouth"]["files"].items()}
+    for m in [out["mouth"], *out.get("mouths", {}).values()]:
+        m["files"] = {k: pub + f for k, f in m["files"].items()}
+    if "perch" in out:
+        out["perch"]["file"] = pub + out["perch"]["file"]
     out["eyes"]["file"] = pub + out["eyes"]["file"]
     return out
 
@@ -508,6 +704,28 @@ def add_poses_and_mouths(timeline, script_lines, poses):
                 item["pose"] = line_pose(line)
             item["vis"] = face_rig.visemes(item["text"], item["env"])
     return timeline
+
+
+def stage_art(shows, cast, library):
+    """Copy the paintings and props a shot list uses to public/ and return {library name: public path}."""
+    out = {}
+    assets = (ROOT / "assets").resolve()
+    for folder, entries, names in zip(("bg", "props"), (library["backgrounds"], library["props"]),
+                                      story.art_names(shows, cast, library)):
+        for entry in entries:
+            if entry["name"] not in names:
+                continue
+            for key, file in ((entry["name"], entry["file"]), (entry["name"] + ":flying", entry.get("flying"))):
+                if not file:
+                    continue
+                src = (assets / file).resolve()
+                if not src.is_relative_to(assets) or not src.is_file():
+                    raise ValueError(f"The library lists {entry['name']!r} but assets/{file} is not there.")
+                dest = ROOT / "public" / folder
+                dest.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, dest / src.name)
+                out[key] = f"{folder}/{src.name}"
+    return out
 
 
 def used_backgrounds(cfg, script_lines, library):
@@ -564,7 +782,12 @@ def recast(cfg, src, name, speaker, cycle_poses=False):
             new += [None] * (6 - len(new)) + [line_background(line)]
         lines.append(new)
     target.mkdir(parents=True)
-    write_json(target / "script.json", {"lines": lines})
+    out = {**data, "lines": lines}
+    if "shows" in data:
+        spoke = {line[1] for line in data["lines"]}
+        out["shows"] = {k: {**shot, "on": list(dict.fromkeys(speaker if o in spoke else o for o in shot["on"]))}
+                        if "on" in shot else shot for k, shot in data["shows"].items()}
+    write_json(target / "script.json", out)
     write_json(target / "metadata.json", meta)
     return report([], "saved " + str(target.relative_to(ROOT)))
 
@@ -580,9 +803,13 @@ def report(errors, ok_message):
     return 0
 
 
-def import_draft(cfg, profile, name, draft_path):
+def import_draft(cfg, profile, name, draft_path, must=()):
     data = read_json(Path(draft_path))
     errors = episode_errors(data, cfg["cast"], profile["format"], cast_poses(cfg["cast"]), list_backgrounds(cfg))
+    if isinstance(data, dict) and "tags" in data:
+        errors += metadata_errors({"tags": data["tags"]})
+    if isinstance(data, dict) and isinstance(data.get("lines"), list):
+        errors += keyword_bank.lesson_errors(data["lines"], must)
     if errors:
         return report(errors, "")
     if (EPISODES / safe_slug(name)).exists():
@@ -614,6 +841,59 @@ def merge_metadata(name, meta_path):
         return report(errors, "")
     write_json(target, merged)
     return report([], "updated " + str(target.relative_to(ROOT)))
+
+
+def shots(cfg, name):
+    """Print the story, its shot list and the asset table, for approval before any art is made."""
+    folder = EPISODES / safe_slug(name)
+    meta, data = read_json(folder / "metadata.json"), read_json(folder / "script.json")
+    if "shows" not in data:
+        raise ValueError("No shot list in this episode yet (docs/STORY-FIRST.md).")
+    errors = story.shows_errors(data, cfg["cast"])
+    if errors:
+        return report(errors, "")
+    print(meta["title"])
+    for n, line in enumerate(data["lines"], 1):
+        shot = data["shows"][line[0]]
+        print(f"{n}. {line[1]}: {line[2]}")
+        print(f"   {shot['setting']}, {shot['weather']}, {shot['time']}; "
+              + (", ".join(shot.get("objects", [])) or "no objects"))
+    print("\nstatus   kind               item (lines)")
+    library = story.for_frame(story.load_library(), load_profile(cfg)["frame"])
+    for r in story.asset_table(data, cfg["cast"], library):
+        print(f"{r['status']:8} {r['kind']:18} {r['item']} ({', '.join(map(str, r['lines']))})")
+    return 0
+
+
+def note_keyword(name, keyword):
+    """Which bank entry an episode is for; it counts as used once the shots are approved."""
+    write_json(EPISODES / safe_slug(name) / "keyword.json", {"keyword": keyword})
+
+
+def approve(cfg, name):
+    """The user's yes to the story and shot list: check them once more, then use up the bank keyword."""
+    folder = EPISODES / safe_slug(name)
+    data = read_json(folder / "script.json")
+    if "shows" not in data:
+        raise ValueError("No shot list in this episode yet (docs/STORY-FIRST.md).")
+    note = folder / "keyword.json"
+    keyword = read_json(note)["keyword"] if note.is_file() else None
+    bank = keyword_bank.load() if keyword else []
+    must = next((e["must_include"] for e in bank if e["keyword"] == keyword), [])
+    errors = story.shows_errors(data, cfg["cast"]) + keyword_bank.lesson_errors(data["lines"], must)
+    if errors:
+        return report(errors, "")
+    if keyword:
+        keyword_bank.mark_used(keyword, name)
+    return report([], "approved " + name + (f"; keyword {keyword!r} is now used" if keyword else ""))
+
+
+def next_keyword(profile):
+    library = story.for_frame(story.load_library(), profile["frame"])
+    entry, skipped = keyword_bank.pick(keyword_bank.load(), library)
+    for other, gone in skipped:
+        print(f"skipped {other['keyword']} ({other['overall']}), missing: {', '.join(gone)}", file=sys.stderr)
+    return entry
 
 
 def ping(cfg):
@@ -649,11 +929,16 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("plan", help="Ask the configured LLM for a validated script")
     p.add_argument("name")
-    p.add_argument("topic")
+    p.add_argument("topic", nargs="?", help="leave out to take the next one from the keyword bank")
     p.add_argument("--retries", type=int, default=2)
+    p.add_argument("--keyword", help="the keyword bank entry a typed topic is for")
     p = sub.add_parser("import", help="Validate a draft JSON written elsewhere and save it as an episode")
     p.add_argument("name")
     p.add_argument("draft")
+    p.add_argument("--keyword", help="the keyword bank entry this draft was written for")
+    sub.add_parser("topic", help="Print the next topic from the keyword bank")
+    p = sub.add_parser("approve", help="Record your approval of an episode's shots and use up its bank keyword")
+    p.add_argument("name")
     p = sub.add_parser("validate", help="Check a saved episode's script and metadata")
     p.add_argument("name")
     p = sub.add_parser("meta", help="Validate title, description, tags and thumbnail plan and merge them")
@@ -666,6 +951,8 @@ def main():
     p.add_argument("name")
     p.add_argument("speaker")
     p.add_argument("--cycle-poses", action="store_true", help="give line 1, 2, 3 ... the rig's poses in turn")
+    p = sub.add_parser("shots", help="Show an episode's story, shot list and asset table (reuse/variant/new)")
+    p.add_argument("name")
     sub.add_parser("ping", help="Send one tiny request to the configured LLM endpoint")
     p = sub.add_parser("channel", help="Show the channel profile; --activate copies its voice.md for the skills")
     p.add_argument("--activate", action="store_true")
@@ -678,14 +965,35 @@ def main():
                 raise ValueError("--retries must be 0 to 5.")
             if (EPISODES / safe_slug(args.name)).exists():
                 raise ValueError("Episode already exists.")
-            folder = save_episode(args.name, plan(cfg, args.topic, profile, args.retries))
+            if args.keyword:
+                entry = keyword_bank.find(keyword_bank.load(), args.keyword)
+                keyword_bank.check_art([entry], story.for_frame(story.load_library(), profile["frame"]))
+            else:
+                entry = next_keyword(profile) if args.topic is None else None
+            topic = args.topic if args.topic is not None else keyword_bank.topic(entry)
+            must = entry["must_include"] if entry else []
+            folder = save_episode(args.name, plan(cfg, topic, profile, args.retries, must=must))
+            if entry:
+                note_keyword(args.name, entry["keyword"])
             print("Review script and metadata before rendering:", folder)
         elif args.command == "import":
-            return import_draft(cfg, profile, args.name, args.draft)
+            must = []
+            if args.keyword:  # refuse before anything is saved
+                must = keyword_bank.find(keyword_bank.load(), args.keyword)["must_include"]
+            code = import_draft(cfg, profile, args.name, args.draft, must)
+            if args.keyword and code == 0:
+                note_keyword(args.name, args.keyword)
+            return code
+        elif args.command == "approve":
+            return approve(cfg, args.name)
+        elif args.command == "topic":
+            print(keyword_bank.topic(next_keyword(profile)))
         elif args.command == "validate":
             return validate_saved(cfg, profile, args.name)
         elif args.command == "meta":
             return merge_metadata(args.name, args.metadata)
+        elif args.command == "shots":
+            return shots(cfg, args.name)
         elif args.command == "ping":
             return ping(cfg)
         elif args.command == "channel":
