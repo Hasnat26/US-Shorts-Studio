@@ -75,7 +75,7 @@ and tags are covered by APPROVAL 2 and do not void it. A `recast` copy needs its
 The local web page's approve button writes the same record, but the page shows the lines only, so read
 `shots` first. Never run `approve` without the owner's yes.
 
- Audience is ages 3 to 6. Story rules
+Audience is ages 3 to 6. Story rules
 from the main chat: nothing frightening; a line about a knife says a grown-up does the cutting; the
 watercolour storybook style in [`characters/CHARACTER_BIBLE.md`](../characters/CHARACTER_BIBLE.md)
 stays locked (motion can be borrowed from other channels, style cannot).
