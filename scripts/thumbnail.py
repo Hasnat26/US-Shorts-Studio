@@ -14,7 +14,7 @@ FORMATS = {
     "16x9": {"out": (1280, 720), "safe": (48, 24, 1232, 620), "sizes": (104, 170),
              "hero": (330, 712, 500, 500), "thing": (890, 718, 730, 430), "mirror": True},
     # the Shorts UI covers the right side and the bottom (src/components/SafeZone.tsx)
-    "9x16": {"out": (1080, 1920), "safe": (60, 200, 918, 1440), "sizes": (80, 220),
+    "9x16": {"out": (1080, 1920), "safe": (60, 200, 918, 1440), "sizes": (64, 220),
              "hero": (489, 1120, 680, 820), "thing": (489, 1440, 840, 500), "mirror": False},
 }
 # clearest emotion first; a sad or sleepy face is used only when there is nothing else
@@ -153,14 +153,20 @@ def compose(props, shot, words, option=0):
     if not shot["thing"]:
         cx, tallest, widest = width / 2, tallest * 1.1, width * 0.9
     k = min(tallest / sprite.height, widest / sprite.width)
-    x, y = place(canvas, sprite, side(cx), feet, k)
-    # the head's box, placed as PosePuppet places the face (src/lib/poseRig.ts)
     s = pose["face"][2]
-    fx = x + (pose["face"][0] - rig["ref"][0] * s - box[0]) * k
-    fy = y + (pose["face"][1] - rig["ref"][1] * s - box[1]) * k
-    found = layout(words, [(fx, fy, fx + rig["head"]["w"] * s * k, fy + rig["head"]["h"] * s * k)], props["format"])
-    if not found:
+    for _ in range(6):  # long words need two lines: shrink the character a little until its head is clear
+        x, y = round(side(cx) - round(sprite.width * k) / 2), round(feet - round(sprite.height * k))
+        # the head's box, placed as PosePuppet places the face (src/lib/poseRig.ts)
+        fx = x + (pose["face"][0] - rig["ref"][0] * s - box[0]) * k
+        fy = y + (pose["face"][1] - rig["ref"][1] * s - box[1]) * k
+        head = (fx, fy, fx + rig["head"]["w"] * s * k, fy + rig["head"]["h"] * s * k)
+        found = layout(words, [head], props["format"])
+        if found:
+            break
+        k *= 0.92
+    else:
         raise ValueError("No room for the words off the face; use fewer or shorter --words.")
+    place(canvas, sprite, side(cx), feet, k)
     size, rows = found
     d, f, edge = ImageDraw.Draw(canvas), font(size), stroke(size)
     for text, b in rows:
