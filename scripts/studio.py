@@ -1,5 +1,7 @@
 """Standalone episode planner and local renderer. No Claude account required."""
 import argparse
+from datetime import datetime
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -607,6 +609,23 @@ def save_episode(name, data):
     return folder
 
 
+def script_digest(folder):
+    """script.json holds the lines and the shot list; title, description and tags may change after approval."""
+    return hashlib.sha256((folder / "script.json").read_bytes()).hexdigest()
+
+
+def record_approval(folder):
+    write_json(folder / "review.json",
+               {"sha256": script_digest(folder), "approved_at": datetime.now().isoformat(timespec="seconds")})
+
+
+def approved(folder):
+    try:
+        return read_json(folder / "review.json")["sha256"] == script_digest(folder)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def run(args, env=None):
     subprocess.run(args, cwd=ROOT, env=env, check=True)
 
@@ -636,6 +655,9 @@ def render(cfg, name):
     out = ROOT / "out" / (slug + ".mp4")
     if out.exists():
         raise ValueError("Output already exists; choose a new episode name or move the old output.")
+    if not approved(folder):
+        raise ValueError(f"Not approved, or the script or shot list changed since: nothing was rendered. "
+                         f"Read \"studio.py shots {name}\", then run \"studio.py approve {name}\".")
     npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
     if not npm:
         raise ValueError("npm not found.")
@@ -894,6 +916,7 @@ def approve(cfg, name):
         return report(errors, "")
     if keyword:
         keyword_bank.mark_used(keyword, name)
+    record_approval(folder)
     return report([], "approved " + name + (f"; keyword {keyword!r} is now used" if keyword else ""))
 
 
@@ -946,7 +969,7 @@ def main():
     p.add_argument("draft")
     p.add_argument("--keyword", help="the keyword bank entry this draft was written for")
     sub.add_parser("topic", help="Print the next topic from the keyword bank")
-    p = sub.add_parser("approve", help="Record your approval of an episode's shots and use up its bank keyword")
+    p = sub.add_parser("approve", help="Record your approval of an episode's story and shots (render needs it)")
     p.add_argument("name")
     p = sub.add_parser("validate", help="Check a saved episode's script and metadata")
     p.add_argument("name")

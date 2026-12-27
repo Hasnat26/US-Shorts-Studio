@@ -8,7 +8,6 @@ Run:  .venv-voice\\Scripts\\python.exe scripts/studio_web.py --config studio.loc
 """
 import argparse
 from datetime import datetime
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -235,7 +234,7 @@ class StudioApp:
         errors = self.errors(name)
         review = folder / "review.json"
         if payload.get("approve") is True and not errors:
-            studio.write_json(review, {"sha256": self.digest(name), "approved_at": datetime.now().isoformat(timespec="seconds")})
+            studio.record_approval(folder)
         elif review.exists():
             review.unlink()
         return self.episode(name)
@@ -247,20 +246,8 @@ class StudioApp:
         return studio.episode_errors(data, self.cfg["cast"], self.profile["format"], self.poses, self.backgrounds) \
             + studio.metadata_errors(meta)
 
-    def digest(self, name):
-        folder = self.folder(name)
-        h = hashlib.sha256()
-        for f in ("script.json", "metadata.json"):
-            p = folder / f
-            h.update(p.read_bytes() if p.is_file() else b"")
-        return h.hexdigest()
-
     def approved(self, name):
-        review = self.folder(name) / "review.json"
-        try:
-            return review.is_file() and studio.read_json(review).get("sha256") == self.digest(name)
-        except (ValueError, OSError):
-            return False
+        return studio.approved(self.folder(name))
 
     # ---------- render and videos
 
