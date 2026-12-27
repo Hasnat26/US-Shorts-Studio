@@ -197,14 +197,43 @@ class PipelineTests(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def render(self, data):
+    def render(self, data, approved=False, edit=None):
         folder = studio.save_episode("bird", data)
+        if approved:
+            studio.record_approval(folder)
+        if edit:
+            studio.write_json(folder / "script.json", edit)
         cfg = {"cast": {"ducky": {"voice": "af_nicole", "rig": {"file": "demo/blob.png"}}},
                "background": "riverbank"}
         with mock.patch.object(studio, "run", side_effect=AssertionError("rendering started")), \
+                mock.patch.object(studio, "ROOT", self.root), \
+                mock.patch.object(studio.shutil, "which", return_value="npm"), \
+                mock.patch.object(studio, "stage_art", side_effect=AssertionError("rendering started")), \
                 mock.patch.object(story, "load_library", return_value=LIB), \
                 mock.patch.object(studio, "list_backgrounds", return_value=["riverbank"]):
             studio.render(cfg, folder.name.removeprefix("studio-"))
+
+    def test_render_is_blocked_without_approval(self):
+        data = draft(("Hi.", shot()), ("Hi.", shot()), ("Hi.", shot()))
+        with self.assertRaisesRegex(ValueError, "Not approved.*approve bird"):
+            self.render(data)
+
+    def test_approved_episode_renders(self):
+        data = draft(("Hi.", shot()), ("Hi.", shot()), ("Hi.", shot()))
+        with self.assertRaisesRegex(AssertionError, "rendering started"):
+            self.render(data, approved=True)
+
+    def test_a_changed_line_withdraws_approval(self):
+        data = draft(("Hi.", shot()), ("Hi.", shot()), ("Hi.", shot()))
+        edited = draft(("Hi.", shot()), ("Bye.", shot()), ("Hi.", shot()))
+        with self.assertRaisesRegex(ValueError, "Not approved"):
+            self.render(data, approved=True, edit={k: edited[k] for k in ("lines", "shows")})
+
+    def test_a_changed_shot_list_withdraws_approval(self):
+        data = draft(("Hi.", shot()), ("Hi.", shot()), ("Hi.", shot()))
+        edited = draft(("Hi.", shot()), ("Hi.", shot(time="night")), ("Hi.", shot()))
+        with self.assertRaisesRegex(ValueError, "Not approved"):
+            self.render(data, approved=True, edit={k: edited[k] for k in ("lines", "shows")})
 
     def test_render_is_blocked_without_a_shot_list(self):
         data = draft(("Hi.", shot()), ("Hi.", shot()), ("Hi.", shot()))

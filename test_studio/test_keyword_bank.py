@@ -120,6 +120,16 @@ class CommandTests(unittest.TestCase):
         self.assertIn("soap, rinse", out)
         self.assertEqual(self.entries()["low"]["status"], "unused")
 
+    def test_only_a_successful_approve_records_approval(self):
+        self.run_cli("plan", "ep-one", "my topic", "--keyword", "low")
+        folder = self.root / "episodes" / "studio-ep-one"
+        self.run_cli("approve", "ep-one")  # lesson words missing
+        self.assertFalse(studio.approved(folder))
+        self.run_cli("plan", "ep-two", "my own topic")
+        self.assertFalse(studio.approved(self.root / "episodes" / "studio-ep-two"))
+        self.assertEqual(self.run_cli("approve", "ep-two")[0], 0)
+        self.assertTrue(studio.approved(self.root / "episodes" / "studio-ep-two"))
+
     def test_approve_without_a_keyword_leaves_the_bank_alone(self):
         self.run_cli("plan", "ep-one", "my own topic")
         before = self.bank.read_bytes()

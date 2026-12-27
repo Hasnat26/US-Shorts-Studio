@@ -82,7 +82,7 @@ Long steps run as one background job at a time; poll `GET /api/job`.
 Each line is `{"id", "speaker", "text", "caption", "pause", "pose"?, "background"?}`; `background`
 is a name from the library in [Backgrounds per line](BACKGROUNDS.md). An empty caption becomes the
 spoken text when it fits the caption limit. A caller must show every line to the person before it
-sends `"approve": true`; the approval is tied to the exact saved files.
+sends `"approve": true`; the approval is tied to the saved `script.json` (lines and shot list).
 
 ## Limits
 

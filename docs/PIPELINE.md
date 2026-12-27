@@ -16,7 +16,7 @@ Labels used below:
 | # | Stage | Tool | Owner's part |
 |---|---|---|---|
 | 1 | Start the studio | `run-studio.ps1` (local only) | none |
-| 2 | Plan or import the script | `studio.py plan` / `import` | **APPROVAL 1a:** script |
+| 2 | Plan or import the script | `studio.py plan` / `import`, then `approve` | **APPROVAL 1a:** script and shot list |
 | 3 | Render | `studio.py render` | **APPROVAL 1b:** finished video |
 | 4 | Package title, description, tags | `studio-package` skill, `studio.py meta` | **APPROVAL 2:** metadata |
 | 5 | Make an upload copy under 9.5 MB | ffmpeg | none |
@@ -62,7 +62,20 @@ Two ways to get a script (**in repo**):
 Either way the episode lands in `src/private/episodes/studio-<name>/script.json` and `metadata.json`
 (git-ignored). The validator checks shape and limits, not truth or safety.
 
-**APPROVAL 1a.** Show the owner every line before rendering. Audience is ages 3 to 6. Story rules
+**APPROVAL 1a.** Show the owner every line and the shot list before rendering
+(`studio.py shots <name>`). Only after a yes, record it:
+
+```powershell
+.\run-studio.ps1 approve handwash-1
+```
+
+`render` refuses without this record (`review.json` in the episode folder). Any change to `script.json`,
+which holds the lines and the shot list, voids it, so show it again and re-approve. Title, description
+and tags are covered by APPROVAL 2 and do not void it. A `recast` copy needs its own approval.
+The local web page's approve button writes the same record, but the page shows the lines only, so read
+`shots` first. Never run `approve` without the owner's yes.
+
+ Audience is ages 3 to 6. Story rules
 from the main chat: nothing frightening; a line about a knife says a grown-up does the cutting; the
 watercolour storybook style in [`characters/CHARACTER_BIBLE.md`](../characters/CHARACTER_BIBLE.md)
 stays locked (motion can be borrowed from other channels, style cannot).
@@ -205,7 +218,7 @@ check Content there and delete it only on the owner's word.
 
 - [ ] On the personal laptop, `run-studio.ps1 ping` answers (needed for `plan` only)
 - [ ] New episode name; script planned or imported, `validate` prints `OK`
-- [ ] **APPROVAL 1a**: owner approved the script
+- [ ] **APPROVAL 1a**: owner approved the script and shot list; `approve` run
 - [ ] Rendered with the right `--config`; frame check looked at
 - [ ] **APPROVAL 1b**: owner watched the MP4
 - [ ] `meta` prints `OK`; **APPROVAL 2**: owner approved title, description, tags
