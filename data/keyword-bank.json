@@ -8,8 +8,8 @@
     "setting": "forest-clearing",
     "source": "vidIQ",
     "checked": "2026-12-27",
-    "status": "unused",
-    "episode": null,
+    "status": "used",
+    "episode": "share-red-ball-2",
     "must_include": [
       "share",
       "friend"

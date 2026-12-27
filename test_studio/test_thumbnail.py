@@ -62,6 +62,23 @@ class ThumbnailTests(unittest.TestCase):
                     self.assertFalse(box[0] < face[2] and face[0] < box[2] and box[1] < face[3] and face[1] < box[3])
         self.assertIsNone(thumbnail.layout(["HI"], [(0, 0, 1280, 720)], "16x9"))
 
+    def test_the_character_and_the_object_stand_side_by_side(self):
+        def art(public):
+            size = {"bg": (1920, 1080), "cast": (900, 600), "props": (900, 600)}[public.split("/")[0]]
+            return Image.new("RGBA", size, "red")  # solid and wide: the hardest to keep apart
+
+        for fmt in ("16x9", "9x16"):
+            for option, shot in enumerate(thumbnail.plan(props(fmt), TITLE, ["MY", "STRAWBERRY!"], 3)):
+                with mock.patch.object(thumbnail, "art", art), \
+                        mock.patch.object(thumbnail, "place", wraps=thumbnail.place) as place, \
+                        mock.patch.object(thumbnail, "layout", wraps=thumbnail.layout) as layout:
+                    image = thumbnail.compose(props(fmt), shot, ["MY", "STRAWBERRY!"], option)
+                thing, hero = (thumbnail.box_of(*call.args[1:]) for call in place.call_args_list)
+                self.assertGreaterEqual(max(thing[0] - hero[2], hero[0] - thing[2]), 30, (fmt, option))
+                for box in (thing, hero):
+                    self.assertTrue(box[0] >= 0 and box[1] >= 0 and box[2] <= image.width and box[3] <= image.height)
+                self.assertEqual(layout.call_args.args[1], [thing, hero])  # the words clear both
+
     def test_make_writes_the_right_sizes_under_2mb_and_keeps_existing_files(self):
         for fmt, size in (("16x9", (1280, 720)), ("9x16", (1080, 1920))):
             with tempfile.TemporaryDirectory() as tmp, mock.patch.object(thumbnail, "art", fake_art):

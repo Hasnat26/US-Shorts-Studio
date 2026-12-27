@@ -8,14 +8,14 @@ import story
 
 ROOT = Path(__file__).resolve().parent.parent
 # Output pixels. safe = the text area. hero = (centre x, feet y, tallest, widest); thing = (centre x, bottom,
-# widest, tallest). zoom = how far into the painting each option goes; sizes = smallest and largest font.
+# widest, tallest); their widest boxes never meet, so they stand side by side. sizes = smallest and largest font.
 FORMATS = {
     # the bottom right is left to YouTube's duration badge, so no text goes there
     "16x9": {"out": (1280, 720), "safe": (48, 24, 1232, 620), "sizes": (104, 170),
-             "hero": (330, 712, 500, 500), "thing": (890, 718, 730, 430), "mirror": True},
+             "hero": (330, 712, 500, 500), "thing": (926, 718, 612, 430), "mirror": True},
     # the Shorts UI covers the right side and the bottom (src/components/SafeZone.tsx)
     "9x16": {"out": (1080, 1920), "safe": (60, 200, 918, 1440), "sizes": (64, 220),
-             "hero": (489, 1120, 680, 820), "thing": (489, 1440, 840, 500), "mirror": False},
+             "hero": (320, 1380, 680, 520), "thing": (773, 1430, 290, 420), "mirror": False},
 }
 # happiest and most energetic first (the first is the default); sad or sleepy only when there is nothing else
 EMOTIONS = ("jumping", "cheering", "waving", "surprised", "pointing", "standing")
@@ -70,8 +70,9 @@ def stroke(size):
     return max(5, size // 9)
 
 
-def layout(words, faces, fmt_name):
-    """(font size, [(row text, box)]): one line, else two balanced lines, inside the safe area and off faces."""
+def layout(words, avoid, fmt_name):
+    """(font size, [(row text, box)]): one line, else two balanced lines, inside the safe area and off the
+    avoid boxes."""
     fmt = FORMATS[fmt_name]
     left, top, right, bottom = fmt["safe"]
     low, high = fmt["sizes"]
@@ -89,7 +90,7 @@ def layout(words, faces, fmt_name):
                 placed = [(r, (int((left + right - w) / 2), y + n * tall, int((left + right + w) / 2),
                                y + (n + 1) * tall)) for n, (r, w) in enumerate(zip(rows, widths))]
                 if not any(b[0] < q[2] and q[0] < b[2] and b[1] < q[3] and q[1] < b[3]
-                           for _, b in placed for q in faces):
+                           for _, b in placed for q in avoid):
                     return size, placed
     return None
 
@@ -117,11 +118,18 @@ def background(public, size, option):
     return img.resize(size, Image.LANCZOS, box=(x, y, x + w, y + h))
 
 
-def place(canvas, sprite, cx, bottom, k):
-    """Draw a sprite scaled by k with a soft shadow under it; returns its top left corner."""
-    from PIL import Image, ImageDraw, ImageFilter
+def box_of(sprite, cx, bottom, k):
+    """(left, top, right, bottom) that place() draws the sprite in."""
     w, h = round(sprite.width * k), round(sprite.height * k)
     x, y = round(cx - w / 2), round(bottom - h)
+    return x, y, x + w, y + h
+
+
+def place(canvas, sprite, cx, bottom, k):
+    """Draw a sprite scaled by k with a soft shadow under it."""
+    from PIL import Image, ImageDraw, ImageFilter
+    x, y, right, low = box_of(sprite, cx, bottom, k)
+    w, h = right - x, low - y
     shade = Image.new("RGBA", canvas.size)
     ImageDraw.Draw(shade).ellipse((cx - w * 0.38, bottom - w * 0.05, cx + w * 0.38, bottom + w * 0.05),
                                   fill=(70, 40, 20, 90))
@@ -129,7 +137,6 @@ def place(canvas, sprite, cx, bottom, k):
     layer = Image.new("RGBA", canvas.size)
     layer.paste(sprite.resize((w, h), Image.LANCZOS), (x, y))
     canvas.alpha_composite(layer)
-    return x, y
 
 
 def compose(props, shot, words, option=0):
@@ -140,33 +147,29 @@ def compose(props, shot, words, option=0):
     canvas = background(shot["bg"], fmt["out"], option)
     flip = fmt["mirror"] and option % 2 == 1
     side = lambda x: width - x if flip else x
+    things = []  # boxes the words must leave clear
     if shot["thing"]:
         thing = art(shot["thing"])
         thing = thing.crop(thing.getbbox())
         cx, bottom, widest, tallest = fmt["thing"]
-        place(canvas, thing, side(cx), bottom, min(widest / thing.width, tallest / thing.height))
+        spot = (thing, side(cx), bottom, min(widest / thing.width, tallest / thing.height))
+        place(canvas, *spot)
+        things.append(box_of(*spot))
     rig = props["cast"][shot["hero"]]["rig"]
     pose = rig["poses"][shot["pose"]]
     sprite = art(pose["file"])
-    box = sprite.getbbox()
-    sprite = sprite.crop(box)
+    sprite = sprite.crop(sprite.getbbox())
     cx, feet, tallest, widest = fmt["hero"]
     if not shot["thing"]:
         cx, tallest, widest = width / 2, tallest * 1.1, width * 0.9
     k = min(tallest / sprite.height, widest / sprite.width)
-    s = pose["face"][2]
-    for _ in range(6):  # long words need two lines: shrink the character a little until its head is clear
-        x, y = round(side(cx) - round(sprite.width * k) / 2), round(feet - round(sprite.height * k))
-        # the head's box, placed as PosePuppet places the face (src/lib/poseRig.ts)
-        fx = x + (pose["face"][0] - rig["ref"][0] * s - box[0]) * k
-        fy = y + (pose["face"][1] - rig["ref"][1] * s - box[1]) * k
-        head = (fx, fy, fx + rig["head"]["w"] * s * k, fy + rig["head"]["h"] * s * k)
-        found = layout(words, [head], props["format"])
+    for _ in range(6):  # long words need two lines: shrink the character a little until they clear it
+        found = layout(words, things + [box_of(sprite, side(cx), feet, k)], props["format"])
         if found:
             break
         k *= 0.92
     else:
-        raise ValueError("No room for the words off the face; use fewer or shorter --words.")
+        raise ValueError("No room for the words off the pictures; use fewer or shorter --words.")
     place(canvas, sprite, side(cx), feet, k)
     size, rows = found
     d, f, edge = ImageDraw.Draw(canvas), font(size), stroke(size)
