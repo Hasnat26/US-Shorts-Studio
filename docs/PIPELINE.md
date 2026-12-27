@@ -129,7 +129,7 @@ title at most 60 characters, and no "subscribe", "like" or "comment" asks on a m
 
 `thumbnail` (**in repo**, `scripts/thumbnail.py`) reads a rendered episode's `props.json` and the art it
 staged in `public/`; it renders nothing again and does not read the MP4. It composes a new picture from
-the full-size art, so nothing is soft: the character with the most lines, large and with a clear emotion,
+the full-size art, so nothing is soft: the character with the most lines, large and in a happy, energetic pose (jumping first),
 next to the prop the words (else the title) name, on that scene's background. It is not a frame of the
 video, so check that it still tells the truth about the story.
 

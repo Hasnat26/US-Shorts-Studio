@@ -46,7 +46,8 @@ class ThumbnailTests(unittest.TestCase):
         shots = thumbnail.plan(props(), TITLE, ["MY", "STRAWBERRY!"], 3)
         self.assertEqual({s["hero"] for s in shots}, {"pip"})
         self.assertEqual({s["thing"] for s in shots}, {"props/strawberry-plant.png"})
-        self.assertEqual([s["pose"] for s in shots], ["surprised", "jumping", "waving"])  # acted first, never sad
+        self.assertEqual([s["pose"] for s in shots], ["jumping", "waving", "surprised"])  # happiest first, never sad
+        self.assertEqual(thumbnail.plan(props(), TITLE, ["MY"], 1)[0]["pose"], "jumping")  # even if never acted
         self.assertEqual(thumbnail.plan(props(), TITLE, ["SPROUT"], 1)[0]["thing"], "props/sprout.png")
 
     def test_text_is_one_or_two_balanced_lines_safe_and_off_the_face(self):

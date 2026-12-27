@@ -17,8 +17,8 @@ FORMATS = {
     "9x16": {"out": (1080, 1920), "safe": (60, 200, 918, 1440), "sizes": (64, 220),
              "hero": (489, 1120, 680, 820), "thing": (489, 1440, 840, 500), "mirror": False},
 }
-# clearest emotion first; a sad or sleepy face is used only when there is nothing else
-EMOTIONS = ("jumping", "cheering", "surprised", "waving", "pointing", "standing")
+# happiest and most energetic first (the first is the default); sad or sleepy only when there is nothing else
+EMOTIONS = ("jumping", "cheering", "waving", "surprised", "pointing", "standing")
 FONTS = ("ariblk.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf")
 WHITE, OUTLINE = "#FFFFFF", "#4A2314"
 
@@ -34,7 +34,7 @@ def words_for(meta, words=None):
 
 def plan(props, meta, words, count):
     """Who, what and where for each option: the character with the most lines, the prop the words (else the
-    title) name, shown as late in the story as possible, and a different emotion each time."""
+    title) name, shown as late in the story as possible, and a different pose each time, happiest first."""
     lines, cast = props["timeline"]["lines"], props["cast"]
     speakers = [line["speaker"] for line in lines if "poses" in cast[line["speaker"]]["rig"]]
     if not speakers:
@@ -48,10 +48,9 @@ def plan(props, meta, words, count):
     with_thing = [line for line, src in shown if src == thing] or lines
     day = [line for line in with_thing if line.get("time", "day") == "day" and line.get("weather", "clear") == "clear"]
     scenes = day or with_thing
-    acted = [line.get("pose") for line in scenes if line["speaker"] == hero]
     poses = cast[hero]["rig"]["poses"]
     rank = lambda p: (EMOTIONS.index(p) if p in EMOTIONS else len(EMOTIONS))
-    order = sorted((p for p in poses if rank(p) < len(EMOTIONS)), key=lambda p: (p not in acted, rank(p)))
+    order = sorted((p for p in poses if rank(p) < len(EMOTIONS)), key=rank)
     order = order or list(poses)
     bg = scenes[-1].get("bg") or props["background"]
     return [{"hero": hero, "pose": order[n % len(order)], "thing": thing, "bg": bg} for n in range(count)]
@@ -105,14 +104,16 @@ def art(public):
 
 
 def background(public, size, option):
-    """A window into the painting, a little to the left, middle or right for each option, high enough to
-    leave only a strip of ground in front."""
+    """A window into the painting, further left or right for each option, high enough to leave only a strip
+    of ground in front."""
     from PIL import Image
     img = art(public)
     scale = max(size[0] / img.width, size[1] / img.height)  # fill the frame
     scale = max(scale, min(1.0, scale * 1.5))  # then go closer, but never past the painting's own pixels
     w, h = size[0] / scale, size[1] / scale
-    x, y = (img.width - w) * (0.5, 0.15, 0.85)[option % 3], (img.height - h) * 0.3
+    # shortcut: fixed windows; 0.8 leaves out the garden's watering can. Store "avoid" boxes per painting
+    # in the library if another painting gets something cut off at an edge.
+    x, y = (img.width - w) * (0.8, 0.15, 0.85)[option % 3], (img.height - h) * 0.3
     return img.resize(size, Image.LANCZOS, box=(x, y, x + w, y + h))
 
 
