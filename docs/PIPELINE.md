@@ -124,16 +124,20 @@ title at most 60 characters, and no "subscribe", "like" or "comment" asks on a m
 ### Thumbnail
 
 ```powershell
-.\run-studio.ps1 thumbnail pilot-seed
-.\run-studio.ps1 thumbnail pilot-seed --words "My Strawberry!"
+.\run-studio.ps1 thumbnail pilot-seed --words "My Strawberry!" --options 3
 ```
 
-`thumbnail` (**in repo**, `scripts/thumbnail.py`) reads `out/studio-<name>.mp4` and the episode's
-`props.json`; it renders nothing again. It takes a frame from a pause between lines (no caption, mouths
-closed), works out where each face is, and writes at most 3 words in the safe area, off every face, to
-`out/studio-<name>-thumbnail.jpg` (1280 x 720 for 16:9, 1080 x 1920 for a Short, under 2 MB). The words
-are `--words`, else `thumbnail.text` from `meta`, else the first three words of the title. It never
-overwrites a file; move the old one first. It needs ffmpeg and Pillow. Look at the picture before using it.
+`thumbnail` (**in repo**, `scripts/thumbnail.py`) reads a rendered episode's `props.json` and the art it
+staged in `public/`; it renders nothing again and does not read the MP4. It composes a new picture from
+the full-size art, so nothing is soft: the character with the most lines, large and with a clear emotion,
+next to the prop the words (else the title) name, on that scene's background. It is not a frame of the
+video, so check that it still tells the truth about the story.
+
+At most 3 words, on one line or two balanced lines, stay in the safe area and off the character's face.
+They are `--words`, else `thumbnail.text` from `meta`, else the first three words of the title. Sizes are
+1280 x 720 for 16:9 and 1080 x 1920 for a Short, under 2 MB. The result is
+`out/studio-<name>-thumbnail.jpg`; `--options 3` writes three `-option-N.jpg` files and
+`out/<name>-thumbnail-options.jpg` with them side by side. It never overwrites a file. It needs Pillow.
 
 ## 5. Upload copy under 9.5 MB
 

@@ -1,21 +1,26 @@
-"""A thumbnail from a rendered episode: a quiet frame, at most 3 big words, no text on a face."""
+"""A thumbnail built from a rendered episode's own art: the main character and the story object, both
+large, and at most 3 big words. Composed from the full-size pictures, so nothing is blown up from the video."""
 import io
 import json
 from pathlib import Path
-import subprocess
 
-# safe = (left, top, right, bottom) in output pixels; sizes = smallest and largest font
+import story
+
+ROOT = Path(__file__).resolve().parent.parent
+# Output pixels. safe = the text area. hero = (centre x, feet y, tallest, widest); thing = (centre x, bottom,
+# widest, tallest). zoom = how far into the painting each option goes; sizes = smallest and largest font.
 FORMATS = {
+    # the bottom right is left to YouTube's duration badge, so no text goes there
+    "16x9": {"out": (1280, 720), "safe": (48, 24, 1232, 620), "sizes": (104, 170),
+             "hero": (330, 712, 500, 500), "thing": (890, 718, 730, 430), "mirror": True},
     # the Shorts UI covers the right side and the bottom (src/components/SafeZone.tsx)
-    "9x16": {"frame": (1080, 1920), "out": (1080, 1920), "safe": (60, 200, 918, 1440), "sizes": (96, 220),
-             "pivot_x": (500, 700), "pivot_y": 1440},
-    # the bottom is left free for YouTube's duration badge
-    "16x9": {"frame": (1920, 1080), "out": (1280, 720), "safe": (64, 36, 1216, 620), "sizes": (80, 160),
-             "pivot_x": (800, 1120), "pivot_y": 900},
+    "9x16": {"out": (1080, 1920), "safe": (60, 200, 918, 1440), "sizes": (80, 220),
+             "hero": (489, 1120, 680, 820), "thing": (489, 1440, 840, 500), "mirror": False},
 }
-ZOOMS = (1.0, 1.05, 1.025)  # lineCamera in src/lib/layout.ts
+# clearest emotion first; a sad or sleepy face is used only when there is nothing else
+EMOTIONS = ("jumping", "cheering", "surprised", "waving", "pointing", "standing")
 FONTS = ("ariblk.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf")
-WHITE, RED, OUTLINE = "#FFFFFF", "#E8262B", "#4A2314"
+WHITE, OUTLINE = "#FFFFFF", "#4A2314"
 
 
 def words_for(meta, words=None):
@@ -27,47 +32,29 @@ def words_for(meta, words=None):
     return [w.upper() for w in out]
 
 
-def candidates(props):
-    """One moment per line, in the pause after it (no caption, mouths closed), with every face's box on screen."""
-    import studio  # for _box, the same placement the renderer uses
-    fmt = FORMATS[props["format"]]
-    width, height = fmt["frame"]
-    timeline, cast = props["timeline"], props["cast"]
-    lines, fps = timeline["lines"], timeline.get("fps", 30)
-    held, out = {}, []
-    for i, line in enumerate(lines):
-        who = line["speaker"]
-        held[who] = line.get("pose") or cast[who]["rig"].get("default_pose")
-        end = lines[i + 1]["from"] if i + 1 < len(lines) else timeline["durationInFrames"]
-        if end - line["to"] < 16:
-            continue
-        # the camera holds this line's framing until the next line (lineCamera and cameraAt in src/lib)
-        base = cast[who]["rig"]["poses"][cast[who]["rig"]["default_pose"]]
-        face_x = cast[who]["cx"] + (base["face"][0] - base["w"] / 2) * cast[who]["width"] / base["w"]
-        zoom = ZOOMS[i % len(ZOOMS)]
-        px = min(fmt["pivot_x"][1], max(fmt["pivot_x"][0], face_x))
-        fx = min(width - width / 2 / zoom, max(width / 2 / zoom, px + (width / 2 - px) / zoom))
-        fy = min(height - height / 2 / zoom, max(height / 2 / zoom, fmt["pivot_y"] + (height / 2 - fmt["pivot_y"]) / zoom))
-        scale = fmt["out"][0] / width
-        faces, expressive = [], 0
-        on = line.get("on") or list(cast)
-        for name in on:
-            c = cast[name]
-            rig = c["rig"]
-            pose = rig["default_pose"] if c.get("idle_default") else held.get(name, rig["default_pose"])
-            p = rig["poses"].get(pose) or rig["poses"][rig["default_pose"]]
-            expressive += pose != rig["default_pose"]
-            left, top, right, _ = studio._box(rig, pose, c)
-            k = (right - left) / p["w"]
-            s = p["face"][2]
-            x = left + (p["face"][0] - rig["ref"][0] * s) * k
-            y = top + (p["face"][1] - rig["ref"][1] * s) * k
-            box = (x, y, x + rig["head"]["w"] * s * k, y + rig["head"]["h"] * s * k)
-            faces.append(tuple(((v - (fx, fy)[n % 2]) * zoom + (width, height)[n % 2] / 2) * scale
-                               for n, v in enumerate(box)))
-        out.append({"frame": line["to"] + 12, "seconds": (line["to"] + 12) / fps, "faces": faces,
-                    "score": (len(on), len(line.get("props") or []), expressive)})
-    return out
+def plan(props, meta, words, count):
+    """Who, what and where for each option: the character with the most lines, the prop the words (else the
+    title) name, shown as late in the story as possible, and a different emotion each time."""
+    lines, cast = props["timeline"]["lines"], props["cast"]
+    speakers = [line["speaker"] for line in lines if "poses" in cast[line["speaker"]]["rig"]]
+    if not speakers:
+        raise ValueError("A thumbnail needs a character with a pose rig.")
+    hero = max(dict.fromkeys(speakers), key=speakers.count)
+    shown = [(line, prop["src"]) for line in lines for prop in line.get("props") or []]
+    named = lambda text: [s for s in shown
+                          if set(story.tokens(text)) & set(story.tokens(Path(s[1]).stem.replace("-", " ")))]
+    matches = named(" ".join(words)) or named(meta.get("title", "").split("|")[0])
+    thing = matches[-1][1] if matches else None
+    with_thing = [line for line, src in shown if src == thing] or lines
+    day = [line for line in with_thing if line.get("time", "day") == "day" and line.get("weather", "clear") == "clear"]
+    scenes = day or with_thing
+    acted = [line.get("pose") for line in scenes if line["speaker"] == hero]
+    poses = cast[hero]["rig"]["poses"]
+    rank = lambda p: (EMOTIONS.index(p) if p in EMOTIONS else len(EMOTIONS))
+    order = sorted((p for p in poses if rank(p) < len(EMOTIONS)), key=lambda p: (p not in acted, rank(p)))
+    order = order or list(poses)
+    bg = scenes[-1].get("bg") or props["background"]
+    return [{"hero": hero, "pose": order[n % len(order)], "thing": thing, "bg": bg} for n in range(count)]
 
 
 def font(size):
@@ -81,85 +68,143 @@ def font(size):
 
 
 def stroke(size):
-    return max(4, size // 10)
+    return max(5, size // 9)
 
 
 def layout(words, faces, fmt_name):
-    """(font size, [(row text, box)]) at the largest size that stays in the safe area and off every face."""
+    """(font size, [(row text, box)]): one line, else two balanced lines, inside the safe area and off faces."""
     fmt = FORMATS[fmt_name]
     left, top, right, bottom = fmt["safe"]
     low, high = fmt["sizes"]
-    pad = 8
-    splits = [[words]] + [[words[:n], words[n:]] for n in range(1, len(words))]
-    if len(words) == 3:
-        splits.append([[w] for w in words])
-    for size in range(high, low - 1, -4):
-        f = font(size)
-        for split in splits:
-            rows = [" ".join(r) for r in split]
-            boxes = [f.getbbox(r, stroke_width=stroke(size)) for r in rows]
-            widths, tall = [b[2] - b[0] for b in boxes], int(size * 1.15) + 2 * stroke(size)
-            if max(widths) > right - left or tall * len(rows) > bottom - top:
+    splits = [[" ".join(words)]]
+    if len(words) > 1:
+        halves = [[" ".join(words[:n]), " ".join(words[n:])] for n in range(1, len(words))]
+        splits.append(min(halves, key=lambda rows: max(font(high).getlength(r) for r in rows)))
+    for rows in splits:
+        for size in range(high, low - 1, -2):
+            boxes = [font(size).getbbox(r, stroke_width=stroke(size)) for r in rows]
+            widths, tall = [b[2] - b[0] for b in boxes], int(size * 1.05) + 2 * stroke(size)
+            if max(widths) > right - left:
                 continue
-            for y in range(top, int(bottom - tall * len(rows)) + 1, 12):
-                for align in (0.5, 0, 1):  # centred first, then to a side
-                    x = left + (right - left - max(widths)) * align
-                    placed = [(r, (int(x + (max(widths) - w) / 2), y + n * tall,
-                                   int(x + (max(widths) - w) / 2 + w), y + (n + 1) * tall))
-                              for n, (r, w) in enumerate(zip(rows, widths))]
-                    if not any(b[0] < q[2] + pad and q[0] - pad < b[2] and b[1] < q[3] + pad and q[1] - pad < b[3]
-                               for _, b in placed for q in faces):
-                        return size, placed
+            for y in range(top, bottom - tall * len(rows) + 1, 12):
+                placed = [(r, (int((left + right - w) / 2), y + n * tall, int((left + right + w) / 2),
+                               y + (n + 1) * tall)) for n, (r, w) in enumerate(zip(rows, widths))]
+                if not any(b[0] < q[2] and q[0] < b[2] and b[1] < q[3] and q[1] < b[3]
+                           for _, b in placed for q in faces):
+                    return size, placed
     return None
 
 
-def grab(video, seconds):
-    """One frame of the video as an image."""
+def art(public):
     from PIL import Image
-    png = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{seconds:.3f}", "-i", str(video), "-frames:v", "1",
-                          "-f", "image2pipe", "-c:v", "png", "-"], capture_output=True, check=True).stdout
-    return Image.open(io.BytesIO(png)).convert("RGB")
+    path = ROOT / "public" / public
+    if not path.is_file():
+        raise ValueError(f"public/{public} is missing; render the episode again.")
+    with Image.open(path) as img:
+        return img.convert("RGBA")
 
 
-def draw(img, size, rows, last_word):
+def background(public, size, option):
+    """A window into the painting, a little to the left, middle or right for each option, high enough to
+    leave only a strip of ground in front."""
+    from PIL import Image
+    img = art(public)
+    scale = max(size[0] / img.width, size[1] / img.height)  # fill the frame
+    scale = max(scale, min(1.0, scale * 1.5))  # then go closer, but never past the painting's own pixels
+    w, h = size[0] / scale, size[1] / scale
+    x, y = (img.width - w) * (0.5, 0.15, 0.85)[option % 3], (img.height - h) * 0.3
+    return img.resize(size, Image.LANCZOS, box=(x, y, x + w, y + h))
+
+
+def place(canvas, sprite, cx, bottom, k):
+    """Draw a sprite scaled by k with a soft shadow under it; returns its top left corner."""
+    from PIL import Image, ImageDraw, ImageFilter
+    w, h = round(sprite.width * k), round(sprite.height * k)
+    x, y = round(cx - w / 2), round(bottom - h)
+    shade = Image.new("RGBA", canvas.size)
+    ImageDraw.Draw(shade).ellipse((cx - w * 0.38, bottom - w * 0.05, cx + w * 0.38, bottom + w * 0.05),
+                                  fill=(70, 40, 20, 90))
+    canvas.alpha_composite(shade.filter(ImageFilter.GaussianBlur(10)))
+    layer = Image.new("RGBA", canvas.size)
+    layer.paste(sprite.resize((w, h), Image.LANCZOS), (x, y))
+    canvas.alpha_composite(layer)
+    return x, y
+
+
+def compose(props, shot, words, option=0):
+    """One option as an image. Every second option of a wide picture puts the character on the right."""
     from PIL import ImageDraw
-    d, f, edge = ImageDraw.Draw(img), font(size), stroke(size)
-    for text, box in rows:
-        ink = f.getbbox(text, stroke_width=edge)
-        x, y = box[0] - ink[0], box[1] + (box[3] - box[1] - (ink[3] - ink[1])) / 2 - ink[1]
-        d.text((x, y), text, font=f, fill=WHITE, stroke_width=edge, stroke_fill=OUTLINE)
-        if text.endswith(last_word):  # the last word in red
-            head = text[: -len(last_word)]
-            d.text((x + f.getlength(head), y), last_word, font=f, fill=RED, stroke_width=edge, stroke_fill=OUTLINE)
+    fmt = FORMATS[props["format"]]
+    width = fmt["out"][0]
+    canvas = background(shot["bg"], fmt["out"], option)
+    flip = fmt["mirror"] and option % 2 == 1
+    side = lambda x: width - x if flip else x
+    if shot["thing"]:
+        thing = art(shot["thing"])
+        thing = thing.crop(thing.getbbox())
+        cx, bottom, widest, tallest = fmt["thing"]
+        place(canvas, thing, side(cx), bottom, min(widest / thing.width, tallest / thing.height))
+    rig = props["cast"][shot["hero"]]["rig"]
+    pose = rig["poses"][shot["pose"]]
+    sprite = art(pose["file"])
+    box = sprite.getbbox()
+    sprite = sprite.crop(box)
+    cx, feet, tallest, widest = fmt["hero"]
+    if not shot["thing"]:
+        cx, tallest, widest = width / 2, tallest * 1.1, width * 0.9
+    k = min(tallest / sprite.height, widest / sprite.width)
+    x, y = place(canvas, sprite, side(cx), feet, k)
+    # the head's box, placed as PosePuppet places the face (src/lib/poseRig.ts)
+    s = pose["face"][2]
+    fx = x + (pose["face"][0] - rig["ref"][0] * s - box[0]) * k
+    fy = y + (pose["face"][1] - rig["ref"][1] * s - box[1]) * k
+    found = layout(words, [(fx, fy, fx + rig["head"]["w"] * s * k, fy + rig["head"]["h"] * s * k)], props["format"])
+    if not found:
+        raise ValueError("No room for the words off the face; use fewer or shorter --words.")
+    size, rows = found
+    d, f, edge = ImageDraw.Draw(canvas), font(size), stroke(size)
+    for text, b in rows:
+        d.text(((b[0] + b[2]) / 2, (b[1] + b[3]) / 2), text, font=f, anchor="mm", fill=WHITE,
+               stroke_width=edge, stroke_fill=OUTLINE)
+    return canvas.convert("RGB")
 
 
-def make(folder, video, out, words=None):
-    """Write the thumbnail of the episode in `folder` to `out` (never over an existing file)."""
-    from PIL import Image
-    if out.exists():
-        raise ValueError(f"{out} exists; move it first.")
-    if not video.is_file() or not (folder / "props.json").is_file():
-        raise ValueError(f"Render the episode first: {video.name} and props.json are needed.")
-    read = lambda name: json.loads((folder / name).read_text(encoding="utf-8-sig"))
-    props = read("props.json")
-    text = words_for(read("metadata.json"), words)
-    best = None
-    for c in candidates(props):
-        found = layout(text, c["faces"], props["format"])
-        if found and (best is None or (c["score"], found[0]) > best[0]):
-            best = ((c["score"], found[0]), c, found)
-    if not best:
-        raise ValueError("No frame has room for the words off every face; try fewer or shorter --words.")
-    _, chosen, (size, rows) = best
-    img = grab(video, chosen["seconds"]).resize(FORMATS[props["format"]]["out"], Image.LANCZOS)
-    draw(img, size, rows, text[-1])
-    for quality in (92, 85, 75, 60, 45):
+def jpeg(img):
+    for quality in (94, 88, 80, 70, 55):
         data = io.BytesIO()
-        img.save(data, "JPEG", quality=quality)
+        img.save(data, "JPEG", quality=quality, subsampling=0)
         if data.tell() < 2_000_000:
-            break
+            return data.getvalue()
+    raise ValueError("Could not make the thumbnail smaller than 2 MB.")
+
+
+def make(folder, out_dir, name, words=None, options=1):
+    """Write out_dir/studio-<name>-thumbnail.jpg, or several options and <name>-thumbnail-options.jpg with
+    them side by side. Never writes over an existing file. Returns the paths."""
+    from PIL import Image
+    if not 1 <= options <= 3:
+        raise ValueError("--options must be 1 to 3.")
+    if not (folder / "props.json").is_file():
+        raise ValueError("Render the episode first: props.json is needed.")
+    if options == 1:
+        outs = [out_dir / f"studio-{name}-thumbnail.jpg"]
     else:
-        raise ValueError("Could not make the thumbnail smaller than 2 MB.")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(data.getvalue())
-    return out
+        outs = [out_dir / f"studio-{name}-thumbnail-option-{n}.jpg" for n in range(1, options + 1)]
+    sheet = [out_dir / f"{name}-thumbnail-options.jpg"] if options > 1 else []
+    taken = [str(p) for p in outs + sheet if p.exists()]
+    if taken:
+        raise ValueError("Already exists; move it first: " + ", ".join(taken))
+    read = lambda file: json.loads((folder / file).read_text(encoding="utf-8-sig"))
+    props, meta = read("props.json"), read("metadata.json")
+    text = words_for(meta, words)
+    images = [compose(props, shot, text, n) for n, shot in enumerate(plan(props, meta, text, options))]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for path, img in zip(outs, images):
+        path.write_bytes(jpeg(img))
+    if sheet:
+        w, h = images[0].size
+        row = Image.new("RGB", (w * options + 24 * (options - 1), h), "#222222")
+        for n, img in enumerate(images):
+            row.paste(img, (n * (w + 24), 0))
+        row.save(sheet[0], "JPEG", quality=90)  # a preview, not for upload: no size limit
+    return outs + sheet

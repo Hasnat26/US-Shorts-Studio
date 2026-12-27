@@ -979,9 +979,10 @@ def main():
     p.add_argument("metadata")
     p = sub.add_parser("render")
     p.add_argument("name")
-    p = sub.add_parser("thumbnail", help="Make out/studio-<name>-thumbnail.jpg from the rendered video")
+    p = sub.add_parser("thumbnail", help="Make out/studio-<name>-thumbnail.jpg from a rendered episode's art")
     p.add_argument("name")
     p.add_argument("--words", help="1 to 3 words; default: the planned thumbnail text, else the title")
+    p.add_argument("--options", type=int, default=1, help="1 to 3 different pictures, plus one side-by-side image")
     p = sub.add_parser("recast", help="Copy an episode with every line given to one character")
     p.add_argument("source")
     p.add_argument("name")
@@ -1030,8 +1031,8 @@ def main():
             return merge_metadata(args.name, args.metadata)
         elif args.command == "thumbnail":
             slug = safe_slug(args.name)
-            print("Thumbnail:", thumbnail.make(EPISODES / slug, ROOT / "out" / (slug + ".mp4"),
-                                               ROOT / "out" / (slug + "-thumbnail.jpg"), args.words))
+            for path in thumbnail.make(EPISODES / slug, ROOT / "out", args.name, args.words, args.options):
+                print("Thumbnail:", path)
         elif args.command == "shots":
             return shots(cfg, args.name)
         elif args.command == "ping":
