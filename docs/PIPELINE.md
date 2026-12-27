@@ -19,6 +19,7 @@ Labels used below:
 | 2 | Plan or import the script | `studio.py plan` / `import`, then `approve` | **APPROVAL 1a:** script and shot list |
 | 3 | Render | `studio.py render` | **APPROVAL 1b:** finished video |
 | 4 | Package title, description, tags | `studio-package` skill, `studio.py meta` | **APPROVAL 2:** metadata |
+| 4b | Thumbnail | `studio.py thumbnail` | look at it |
 | 5 | Make an upload copy under 9.5 MB | ffmpeg | none |
 | 6 | Upload in YouTube Studio | `claude --chrome` | **APPROVAL 3:** set to Public |
 | 7 | Back up | Google Drive (private) | none |
@@ -119,6 +120,24 @@ Claude Code runs the `studio-package` skill (**in repo**), which writes
 title at most 60 characters, and no "subscribe", "like" or "comment" asks on a made-for-kids channel.
 
 **APPROVAL 2.** Show the owner the final title, description and tags. Upload only after a yes.
+
+### Thumbnail
+
+```powershell
+.\run-studio.ps1 thumbnail pilot-seed --words "My Strawberry!" --options 3
+```
+
+`thumbnail` (**in repo**, `scripts/thumbnail.py`) reads a rendered episode's `props.json` and the art it
+staged in `public/`; it renders nothing again and does not read the MP4. It composes a new picture from
+the full-size art, so nothing is soft: the character with the most lines, large and in a happy, energetic pose (jumping first),
+next to the prop the words (else the title) name, on that scene's background. It is not a frame of the
+video, so check that it still tells the truth about the story.
+
+At most 3 words, on one line or two balanced lines, stay in the safe area and off the character's face.
+They are `--words`, else `thumbnail.text` from `meta`, else the first three words of the title. Sizes are
+1280 x 720 for 16:9 and 1080 x 1920 for a Short, under 2 MB. The result is
+`out/studio-<name>-thumbnail.jpg`; `--options 3` writes three `-option-N.jpg` files and
+`out/<name>-thumbnail-options.jpg` with them side by side. It never overwrites a file. It needs Pillow.
 
 ## 5. Upload copy under 9.5 MB
 
