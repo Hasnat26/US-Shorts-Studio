@@ -19,6 +19,7 @@ Labels used below:
 | 2 | Plan or import the script | `studio.py plan` / `import`, then `approve` | **APPROVAL 1a:** script and shot list |
 | 3 | Render | `studio.py render` | **APPROVAL 1b:** finished video |
 | 4 | Package title, description, tags | `studio-package` skill, `studio.py meta` | **APPROVAL 2:** metadata |
+| 4b | Thumbnail | `studio.py thumbnail` | look at it |
 | 5 | Make an upload copy under 9.5 MB | ffmpeg | none |
 | 6 | Upload in YouTube Studio | `claude --chrome` | **APPROVAL 3:** set to Public |
 | 7 | Back up | Google Drive (private) | none |
@@ -119,6 +120,20 @@ Claude Code runs the `studio-package` skill (**in repo**), which writes
 title at most 60 characters, and no "subscribe", "like" or "comment" asks on a made-for-kids channel.
 
 **APPROVAL 2.** Show the owner the final title, description and tags. Upload only after a yes.
+
+### Thumbnail
+
+```powershell
+.\run-studio.ps1 thumbnail pilot-seed
+.\run-studio.ps1 thumbnail pilot-seed --words "My Strawberry!"
+```
+
+`thumbnail` (**in repo**, `scripts/thumbnail.py`) reads `out/studio-<name>.mp4` and the episode's
+`props.json`; it renders nothing again. It takes a frame from a pause between lines (no caption, mouths
+closed), works out where each face is, and writes at most 3 words in the safe area, off every face, to
+`out/studio-<name>-thumbnail.jpg` (1280 x 720 for 16:9, 1080 x 1920 for a Short, under 2 MB). The words
+are `--words`, else `thumbnail.text` from `meta`, else the first three words of the title. It never
+overwrites a file; move the old one first. It needs ffmpeg and Pillow. Look at the picture before using it.
 
 ## 5. Upload copy under 9.5 MB
 

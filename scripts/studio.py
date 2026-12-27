@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import face_rig  # noqa: E402  (validation and lip-sync helpers; image libraries load only when needed)
 import keyword_bank
 import story
+import thumbnail
 
 CONFIG = ROOT / "studio.local.json"
 EPISODES = ROOT / "src/private/episodes"
@@ -978,6 +979,9 @@ def main():
     p.add_argument("metadata")
     p = sub.add_parser("render")
     p.add_argument("name")
+    p = sub.add_parser("thumbnail", help="Make out/studio-<name>-thumbnail.jpg from the rendered video")
+    p.add_argument("name")
+    p.add_argument("--words", help="1 to 3 words; default: the planned thumbnail text, else the title")
     p = sub.add_parser("recast", help="Copy an episode with every line given to one character")
     p.add_argument("source")
     p.add_argument("name")
@@ -1024,6 +1028,10 @@ def main():
             return validate_saved(cfg, profile, args.name)
         elif args.command == "meta":
             return merge_metadata(args.name, args.metadata)
+        elif args.command == "thumbnail":
+            slug = safe_slug(args.name)
+            print("Thumbnail:", thumbnail.make(EPISODES / slug, ROOT / "out" / (slug + ".mp4"),
+                                               ROOT / "out" / (slug + "-thumbnail.jpg"), args.words))
         elif args.command == "shots":
             return shots(cfg, args.name)
         elif args.command == "ping":
