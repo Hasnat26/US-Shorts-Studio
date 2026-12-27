@@ -23,10 +23,10 @@ WEATHER_WORDS = {  # word in a line -> (shot key, values that show it)
     **dict.fromkeys(("night", "moon", "star"), ("time", ("night",))),
 }
 # Said by a shot's time and weather fields, never an object: judged by the last word, so "night lamp" is fine.
-SKY_WORDS = {"sky", "day", "daytime", "night", "nighttime"}
+SKY_WORDS = {"sky", "day", "daytime", "night", "nighttime", "morning", "afternoon", "evening"}
 # The cast's own body parts are on screen with them and are never separate art. An ID not listed has them all.
-PARTS = {"hand", "finger", "paw", "wing", "feet", "foot"}
-PAWED, WINGED = {"hand", "finger", "paw", "feet", "foot"}, {"wing", "feet", "foot"}
+PARTS = {"hand", "finger", "paw", "wing", "feet", "foot", "tooth", "teeth"}
+PAWED, WINGED = PARTS - {"wing"}, {"wing", "feet", "foot"}
 CAST_PARTS = {**dict.fromkeys(("pip", "bruno", "tito"), PAWED),
               **dict.fromkeys(("mimi", "ducky", "owl", "grandma-owl"), WINGED)}
 # A general word is shown by any such thing listed in the shot.
@@ -69,6 +69,8 @@ def for_frame(library, frame):
 def singular(word):
     if len(word) > 4 and word.endswith("ies"):
         return word[:-3] + "y"
+    if len(word) > 3 and word.endswith("ie"):  # so cookie matches cookies
+        return word[:-2] + "y"
     if len(word) > 4 and word.endswith(("ches", "shes", "sses", "xes")):
         return word[:-2]
     return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
@@ -160,7 +162,7 @@ def shows_errors(data, cast, library=None):
                 errors.append(f"{where}: {thing!r} is a body part nobody on screen has; take it out of objects.")
         if setting in outdoor:
             for thing in objects:
-                if words(thing) & INDOOR and words(thing) not in OUTDOOR_BEDS:
+                if words(thing) & INDOOR and words(thing) not in OUTDOOR_BEDS and "picnic" not in words(thing):
                     errors.append(f"{where}: {thing!r} is an indoor thing and {setting} is outdoor; "
                                   "use an indoor setting or change the story.")
         said = words(line[2]) - words(" ".join(absent))
@@ -198,7 +200,10 @@ def mention_errors(where, line, shot, cast, absent):
         if (part and has_part(part, shot, cast)) or general_food(mention, shot):
             continue
         want -= absent | set(WEATHER_WORDS) | SKY_WORDS  # the shot's weather and time fields say these
-        shown = any(want <= words(o) or words(o) <= want for o in shot.get("objects", []))
+        # a shorter name shows it only if it names the same thing: "apple" for "red apple", not "flower" for "flower pot"
+        head = [w for w in tokens(mention) if w in want][-1:]
+        shown = any(want <= words(o) or (words(o) <= want and tokens(o)[-1:] == head)
+                    for o in shot.get("objects", []))
         if want and not shown and not want <= on_screen and not want <= words(shot["setting"]):
             errors.append(f"{where}: the line mentions {mention!r} but its shot does not show it; "
                           "add it to objects (change the shot, not the line).")

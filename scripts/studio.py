@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import unicodedata
 import urllib.error
 import urllib.parse
@@ -439,6 +440,14 @@ def chat(llm, messages, max_tokens=1400):
             return chat_model(llm, name, messages, max_tokens)
         except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
             print(f"Model {name} failed ({e}); trying the next one.", file=sys.stderr)
+    for wait in (5, 15):  # the router sometimes fails to reach its provider
+        try:
+            return chat_model(llm, model, messages, max_tokens)
+        except urllib.error.HTTPError as e:
+            if e.code not in (502, 503, 504):
+                raise
+            print(f"The model server answered {e.code}; trying again in {wait} seconds.", file=sys.stderr)
+            time.sleep(wait)
     return chat_model(llm, model, messages, max_tokens)
 
 
@@ -530,8 +539,8 @@ def plan_prompt(cfg, profile, poses=None, backgrounds=None, must=()):
           "storms stay gentle, never scary. objects: every object or creature the line says is there. "
           "mentions: every visible thing the text names (objects, creatures, weather, body parts like roots), "
           "in the text's words; each must be in objects."
-        + " The characters' own hands, fingers, paws, wings and feet need no object."
-        + " Never put the setting, sky, day or night in objects; the setting, time and weather fields say those."
+        + " The characters' own hands, fingers, paws, wings, feet and teeth need no object."
+        + " Never put the setting, sky, day, night or a time such as morning in objects; the setting, time and weather fields say those."
         + on_note
         + (f" The spoken lines must teach these facts, using each word exactly: {', '.join(must)}." if must else "")
     )
