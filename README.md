@@ -76,7 +76,7 @@ Clips rendered with this studio. Each shows one character taking their turn.
 | Studio CLI | `scripts/studio.py` | `plan` (LLM) or `import` a script, then `validate`, `meta` and `render` it; also `recast`, `ping` and `channel`. |
 | Story renderer | `src/studio/Story.tsx` | Draws an episode from its timeline: cast, captions and a camera that eases to the speaker. |
 | Pose-swap characters | `scripts/sheet_cut.py`, `scripts/face_rig.py`, `src/components/PosePuppet.tsx` | Cuts painted pose and face sheets into a talking, blinking character. See [Pose-swap characters](docs/POSE-RIG.md). |
-| Private upload | `scripts/youtube_private_upload.py` | Optional YouTube Data API upload, private only, after `--confirm-upload`. |
+| Private upload | `scripts/youtube_private_upload.py` | Optional YouTube Data API upload (private unless `--privacy public`), after `--confirm-upload`. `make-video.ps1` runs topic to upload, asking first. |
 
 
 </details>

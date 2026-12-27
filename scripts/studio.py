@@ -549,10 +549,10 @@ def plan_prompt(cfg, profile, poses=None, backgrounds=None, must=()):
     )
 
 
-def plan(cfg, topic, profile=None, retries=2, must=()):
+def plan(cfg, topic, profile=None, retries=2, must=(), any_topic=False):
     """Ask the model, check the answer, and send the exact problems back until it passes."""
     profile = profile or load_profile(cfg)
-    if keyword_bank.BANK.is_file():
+    if keyword_bank.BANK.is_file() and not any_topic:
         keyword_bank.check_art(keyword_bank.matching(keyword_bank.load(), topic),
                                story.for_frame(story.load_library(), profile["frame"]))
     poses = cast_poses(cfg["cast"])
@@ -835,9 +835,10 @@ def report(errors, ok_message):
     return 0
 
 
-def import_draft(cfg, profile, name, draft_path, must=()):
-    data = read_json(Path(draft_path))
-    errors = episode_errors(data, cfg["cast"], profile["format"], cast_poses(cfg["cast"]), list_backgrounds(cfg))
+def import_draft(cfg, profile, name, draft_path, must=(), planned=False):
+    # a chatbot's reply may wrap the JSON in prose or a code fence
+    data = extract_json(Path(draft_path).read_text(encoding="utf-8-sig"))
+    errors = (shot_list_errors(data) if planned else []) + episode_errors(data, cfg["cast"], profile["format"], cast_poses(cfg["cast"]), list_backgrounds(cfg))
     if isinstance(data, dict) and "tags" in data:
         errors += metadata_errors({"tags": data["tags"]})
     if isinstance(data, dict) and isinstance(data.get("lines"), list):
@@ -964,11 +965,16 @@ def main():
     p.add_argument("name")
     p.add_argument("topic", nargs="?", help="leave out to take the next one from the keyword bank")
     p.add_argument("--retries", type=int, default=2)
+    p.add_argument("--any-topic", action="store_true",
+                   help="do not refuse a topic that matches a keyword whose story needs missing art")
     p.add_argument("--keyword", help="the keyword bank entry a typed topic is for")
     p = sub.add_parser("import", help="Validate a draft JSON written elsewhere and save it as an episode")
     p.add_argument("name")
     p.add_argument("draft")
     p.add_argument("--keyword", help="the keyword bank entry this draft was written for")
+    p.add_argument("--planned", action="store_true", help="require a shot list, as plan does")
+    p = sub.add_parser("prompt", help="Print the planner prompt, to paste into any chatbot")
+    p.add_argument("topic")
     sub.add_parser("topic", help="Print the next topic from the keyword bank")
     p = sub.add_parser("approve", help="Record your approval of an episode's story and shots (render needs it)")
     p.add_argument("name")
@@ -1009,7 +1015,8 @@ def main():
                 entry = next_keyword(profile) if args.topic is None else None
             topic = args.topic if args.topic is not None else keyword_bank.topic(entry)
             must = entry["must_include"] if entry else []
-            folder = save_episode(args.name, plan(cfg, topic, profile, args.retries, must=must))
+            folder = save_episode(args.name, plan(cfg, topic, profile, args.retries, must=must,
+                                              any_topic=args.any_topic))
             if entry:
                 note_keyword(args.name, entry["keyword"])
             print("Review script and metadata before rendering:", folder)
@@ -1017,10 +1024,13 @@ def main():
             must = []
             if args.keyword:  # refuse before anything is saved
                 must = keyword_bank.find(keyword_bank.load(), args.keyword)["must_include"]
-            code = import_draft(cfg, profile, args.name, args.draft, must)
+            code = import_draft(cfg, profile, args.name, args.draft, must, args.planned)
             if args.keyword and code == 0:
                 note_keyword(args.name, args.keyword)
             return code
+        elif args.command == "prompt":
+            print(plan_prompt(cfg, profile, cast_poses(cfg["cast"]), list_backgrounds(cfg))
+                  + f"\n\nTopic: {args.topic}")
         elif args.command == "approve":
             return approve(cfg, args.name)
         elif args.command == "topic":

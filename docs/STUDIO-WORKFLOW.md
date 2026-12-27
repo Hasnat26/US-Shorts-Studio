@@ -73,19 +73,34 @@ The same steps are available on a local page, with a desktop icon: see [Studio w
 
 The render writes `out/studio-red-apple.mp4` and will not overwrite an existing file. `--config <file>` before the command uses another settings file, and `recast` copies an episode to one character. With the example demo background, the CLI first runs `npm run art` if needed. Review the whole video, spelling, lesson accuracy, voice, captions and framing before upload. Each episode should have a distinct story and useful lesson. Do not copy other channels' scripts, music, designs or recordings.
 
-## Optional private YouTube upload
+## One command
 
-1. Create a Google Cloud project, enable YouTube Data API v3, and create an OAuth Desktop app client. Configure the consent screen as required. Download its JSON to `.studio-secrets/client.json`. Do not commit or share it.
-2. Set `youtube.channel_id` in `studio.local.json` to the intended channel ID. Confirm it in YouTube Studio.
-3. Install the optional dependencies in the same environment.
+```powershell
+.\make-video.ps1 "sharing toys"          # story from your configured LLM
+.\make-video.ps1 "sharing toys" -Paste   # story copied from any chatbot
+```
+
+It shows the lines and shot list and asks before rendering, then opens the video and thumbnail and asks before uploading as **public**. It uses `studio.trio.local.json` if present, else `studio.local.json`; `-Config` picks another. If PowerShell refuses to run it: `powershell -ExecutionPolicy Bypass -File .\make-video.ps1 "sharing toys"`.
+
+## YouTube upload (optional, one-time setup)
+
+1. In Google Cloud Console create a project and enable **YouTube Data API v3**.
+2. Set up the OAuth consent screen (External), add yourself as a user, then publish the app to **In production**. In "Testing" the sign-in expires after 7 days.
+3. Create an OAuth client of type **Desktop app**, download its JSON to `.studio-secrets/client.json`. Never commit or share it.
+4. Put your channel ID (YouTube Studio > Settings > Channel > Advanced) in `youtube.channel_id` in your settings file.
+5. Install the libraries:
 
 ```powershell
 .\.venv-voice\Scripts\python.exe -m pip install -r requirements-youtube.txt
-# Only after reviewing the MP4 and metadata:
-.\.venv-voice\Scripts\python.exe scripts/youtube_private_upload.py red-apple --confirm-upload
 ```
 
-The script reads `studio.local.json` only (it has no `--config`). The browser opens for Google consent. The script checks the authenticated channel ID, uploads privately with the made-for-kids declaration, and saves a local receipt. Review in YouTube Studio and publish or schedule there. If an upload fails after starting, check Studio before retrying to avoid duplicates. No automatic public publishing is enabled. To upload through YouTube Studio instead, see [PIPELINE.md](PIPELINE.md).
+The first upload opens a browser to sign in; pick the right channel. To upload one reviewed episode by hand:
+
+```powershell
+.\.venv-voice\Scripts\python.exe scripts/youtube_private_upload.py red-apple --confirm-upload   # private; add --privacy public
+```
+
+It sets title, description, tags, made for kids, altered content = no and the thumbnail (after YouTube finishes processing). If the thumbnail is refused the video stays. Each episode uploads once (`upload-receipt.json`). Custom Shorts thumbnails may need a phone-verified channel. To upload through YouTube Studio instead, see [PIPELINE.md](PIPELINE.md).
 
 See [YouTube upload authorization](https://developers.google.com/youtube/data/guides/authentication), [upload guide](https://developers.google.com/youtube/v3/guides/uploading_a_video), and [kids content quality guidance](https://support.google.com/youtube/answer/10774223).
 
