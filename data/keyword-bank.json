@@ -46,8 +46,7 @@
         "bathroom"
       ],
       "props": [
-        "sink",
-        "mirror",
+        "water basin",
         "toothbrush",
         "toothpaste",
         "cup",
@@ -374,7 +373,7 @@
       ],
       "props": [
         "apple",
-        "water cup"
+        "cup"
       ]
     }
   },
