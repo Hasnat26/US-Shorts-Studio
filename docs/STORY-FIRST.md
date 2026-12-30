@@ -6,6 +6,10 @@ Every video is made in this order, so nothing is narrated that is not on screen.
    for a Short under 30 seconds unless the story needs a move. For ages 3 to 6 weather such as a storm
    stays gentle, never scary. Write the scene card and the staging notes first:
    [PRE-PRODUCTION.md](PRE-PRODUCTION.md).
+   **The first line is the hook:** at most 8 words (about 3 seconds), a question or an exclamation, and
+   something the child can see happens or appears in it: an object, a creature, a glide or a pose. The
+   planner is told this. `validate` and `shots` print a `NOTE hook:` line when the first line misses
+   it; the note is advice for approval A and never stops validate, approve or render.
 2. **Shot list.** `"shows"` in the draft, one shot per line id:
 
        "shows": {"hook": {"setting": "riverbank", "weather": "clear", "time": "day", "objects": ["blue bird"]}}

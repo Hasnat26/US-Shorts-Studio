@@ -349,3 +349,29 @@ def mix_weather(wav, lines, fps):
     import soundfile as sf
     voice, rate = sf.read(wav, dtype="float32")
     sf.write(wav, np.clip(voice + weather_track(lines, len(voice), fps, rate), -1, 1), rate)
+
+
+HOOK_WORDS = 8  # about 3 seconds of Kokoro speech
+
+
+def hook_notes(data, defaults=None):
+    """Advice on the first line, the hook (STORY-FIRST step 1): short, a question or an exclamation, and
+    something to see. Advice only: it never stops validate, approve or render.
+    defaults: {speaker: default pose}, so a line that only names the default pose is no action."""
+    lines = data.get("lines") or []
+    if not lines:
+        return []
+    line = lines[0]
+    lid, who, text = line[0], line[1], str(line[2])
+    out = []
+    n = len(re.findall(r"[A-Za-z0-9']+", text))
+    if n > HOOK_WORDS:
+        out.append(f"hook: the first line has {n} words; at most {HOOK_WORDS} keep it under about 3 seconds.")
+    if not re.search(r"[?!][\"'\u201d\u2019)*]*\s*$", text):
+        out.append("hook: the first line is neither a question nor an exclamation.")
+    shot = (data.get("shows") or {}).get(lid, {})
+    pose = line[5] if len(line) > 5 and line[5] else None
+    acts = pose is not None and pose != (defaults or {}).get(who)
+    if not (shot.get("objects") or shot.get("enter") or acts):
+        out.append("hook: nothing happens or appears in the first line: no object, no glide and no pose.")
+    return out

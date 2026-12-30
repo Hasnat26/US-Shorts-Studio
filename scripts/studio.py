@@ -555,6 +555,8 @@ def plan_prompt(cfg, profile, poses=None, backgrounds=None, must=()):
         + " The characters' own hands, fingers, paws, wings, feet and teeth need no object."
         + " Never put the setting, sky, day, night or a time such as morning in objects; the setting, time and weather fields say those."
         + on_note
+        + f" The first line is the hook: at most {story.HOOK_WORDS} words, a question or an exclamation, and"
+          " something the child can see happens or appears in it (an object, a creature or a pose)."
         + (f" The spoken lines must teach these facts, using each word exactly: {', '.join(must)}." if must else "")
     )
 
@@ -868,7 +870,28 @@ def validate_saved(cfg, profile, name):
     meta = read_json(folder / "metadata.json")
     errors = episode_errors(data, cfg["cast"], profile["format"], cast_poses(cfg["cast"]),
                             list_backgrounds(cfg)) + metadata_errors(meta)
-    return report(errors, str(folder.relative_to(ROOT)))
+    code = report(errors, str(folder.relative_to(ROOT)))
+    print_hook_notes(data, cfg)
+    return code
+
+
+def default_poses(cast):
+    """{speaker: default pose} of every pose-swap character."""
+    out = {}
+    for who, c in cast.items():
+        if isinstance(c.get("rig"), dict) and "pose_rig" in c["rig"]:
+            out[who] = face_rig.load_rig(pose_rig_path(c["rig"]["pose_rig"]))["default_pose"]
+    return out
+
+
+def print_hook_notes(data, cfg):
+    """The hook advice (docs/STORY-FIRST.md step 1). It changes no result: OK stays OK."""
+    try:
+        defaults = default_poses(cfg["cast"])
+    except (OSError, ValueError, KeyError):
+        defaults = {}
+    for note in story.hook_notes(data, defaults):
+        print("NOTE " + note)
 
 
 def merge_metadata(name, meta_path):
@@ -906,6 +929,7 @@ def shots(cfg, name):
     library = story.for_frame(story.load_library(), load_profile(cfg)["frame"])
     for r in story.asset_table(data, cfg["cast"], library):
         print(f"{r['status']:8} {r['kind']:18} {r['item']} ({', '.join(map(str, r['lines']))})")
+    print_hook_notes(data, cfg)
     return 0
 
 
