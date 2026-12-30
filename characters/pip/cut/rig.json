@@ -106,7 +106,8 @@
         -0.5,
         2.2
       ],
-      "shake": true
+      "shake": true,
+      "mouth": "surprised"
     },
     "jumping": {
       "file": "jumping.png",
@@ -145,7 +146,44 @@
       "eyes_offset": [
         -2.5,
         -0.1
-      ]
+      ],
+      "mouth": "sad",
+      "mouth_offset": [
+        0.0,
+        -12.0
+      ],
+      "manual": true
+    }
+  },
+  "mouths": {
+    "sad": {
+      "cx": 220.5,
+      "cy": 238.0,
+      "w": 164.0,
+      "h": 82.0,
+      "manual": true,
+      "files": {
+        "rest": "mouth-sad-rest.png",
+        "ah": "mouth-sad-ah.png",
+        "ee": "mouth-sad-ee.png",
+        "oh": "mouth-sad-oh.png",
+        "oo": "mouth-sad-oo.png",
+        "m": "mouth-sad-m.png"
+      }
+    },
+    "surprised": {
+      "cx": 218.0,
+      "cy": 231.0,
+      "w": 152.0,
+      "h": 98.0,
+      "files": {
+        "rest": "mouth-surprised-rest.png",
+        "ah": "mouth-surprised-ah.png",
+        "ee": "mouth-surprised-ee.png",
+        "oh": "mouth-surprised-oh.png",
+        "oo": "mouth-surprised-oo.png",
+        "m": "mouth-surprised-m.png"
+      }
     }
   }
 }

@@ -239,6 +239,60 @@ def visemes(text, env, quiet=0.1, hold=2):
     return out
 
 
+# Kokoro's phonemes (misaki's American set) to our six mouths. Capital letters are misaki's diphthongs:
+# A = ay as in "day", I = eye, W = ow as in "cow", Y = oy, O = oh. Consonants other than m, b, p
+# take the nearest vowel of their word, so the mouth does not snap shut inside a word.
+PHONE_SHAPES = {
+    **dict.fromkeys("mbp", "m"),
+    **dict.fromkeys("aɑæʌɐIWə", "ah"),
+    **dict.fromkeys("iɪeɛAyᵻ", "ee"),
+    **dict.fromkeys("oɔɒOYɜɚ", "oh"),
+    **dict.fromkeys("uʊwQ", "oo"),
+}
+
+
+def _word_shapes(phonemes):
+    """The mouth for each sound of one word, in order; consonants borrow the nearest vowel."""
+    marks = [PHONE_SHAPES.get(c) for c in phonemes if c not in "ˈˌːˑ"]
+    if not marks:
+        return []
+    vowels = [i for i, m in enumerate(marks) if m and m != "m"]
+    out = []
+    for i, m in enumerate(marks):
+        if m:
+            out.append(m)
+        elif vowels:
+            out.append(marks[min(vowels, key=lambda v: abs(v - i))])
+        else:
+            out.append("ee")
+    return out
+
+
+def visemes_from_phones(phones, env, fps=30, quiet=0.1, hold=2):
+    """One mouth per frame from Kokoro's word timing (plan item 3.1): each word's sounds are spread over
+    its own time, so an m closes the mouth when the m is heard. Frames between words, or quieter than
+    `quiet`, rest. Falls back to visemes() when there is no timing."""
+    out = ["rest"] * len(env)
+    for start, end, phonemes in phones:
+        shapes = _word_shapes(phonemes)
+        a, b = int(start * fps), min(len(env), max(int(start * fps) + 1, int(round(end * fps))))
+        for f in range(max(0, a), b):
+            k = min(len(shapes) - 1, int((f - a) * len(shapes) / max(1, b - a))) if shapes else -1
+            if k >= 0 and env[f] >= quiet:
+                out[f] = shapes[k]
+    i = 0
+    while i < len(out):  # hold each open shape at least `hold` frames so the mouth does not flicker
+        j = i
+        while j < len(out) and out[j] == out[i]:
+            j += 1
+        if out[i] != "rest" and j - i < hold:
+            for k in range(j, min(i + hold, len(out))):
+                out[k] = out[i]
+            j = min(i + hold, len(out))
+        i = j
+    return out
+
+
 # ---------------------------------------------------------------- image work
 
 def _libs():

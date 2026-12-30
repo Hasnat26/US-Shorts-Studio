@@ -42,3 +42,33 @@ def synth_voice(voice: str, text: str, speed: float = 1.0, semis: float = 0.0) -
         audio = np.interp(np.arange(n) * p, np.arange(len(audio)), audio).astype(np.float32)
     peak = float(np.abs(audio).max()) or 1.0
     return (audio / peak * 0.89).astype(np.float32)
+
+
+def _parts(result):
+    """(audio, tokens) of one Kokoro result; older versions yield plain (graphemes, phonemes, audio) tuples."""
+    if hasattr(result, "audio"):
+        return result.audio, getattr(result, "tokens", None) or []
+    return result[2], []
+
+
+def synth_voice_timed(voice: str, text: str, speed: float = 1.0, semis: float = 0.0):
+    """Like synth_voice, plus Kokoro's own timing: [[start_s, end_s, phonemes], ...] for each word,
+    in seconds of the returned audio (before any silence is trimmed). Empty when Kokoro gives none."""
+    p = 2 ** (semis / 12)
+    chunks, phones, offset = [], [], 0.0
+    for result in _pipeline()(text, voice=voice, speed=speed / p):
+        a, tokens = _parts(result)
+        a = np.asarray(a, dtype=np.float32)
+        for t in tokens:
+            start, end = getattr(t, "start_ts", None), getattr(t, "end_ts", None)
+            if start is None or end is None or not getattr(t, "phonemes", ""):
+                continue
+            phones.append([(offset + float(start)) / p, (offset + float(end)) / p, str(t.phonemes)])
+        chunks.append(a)
+        offset += len(a) / RATE
+    audio = np.concatenate(chunks)
+    if semis:
+        n = int(len(audio) / p)
+        audio = np.interp(np.arange(n) * p, np.arange(len(audio)), audio).astype(np.float32)
+    peak = float(np.abs(audio).max()) or 1.0
+    return (audio / peak * 0.89).astype(np.float32), phones

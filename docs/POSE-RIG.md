@@ -152,9 +152,11 @@ pose has `flap`. On its own lines it takes the pose the script gives it.
 
 ## How the face moves
 
-- **Mouth:** while a line plays, the loudness of each frame decides open or closed, and the letters of
-  the line, spread over the loud frames, pick ah, ee, oh, oo or m. Each shape holds at least two frames.
-  Between lines the pose's own painted mouth shows.
+- **Mouth:** Kokoro gives the start and end of every word and its sounds; each word's sounds are spread
+  over its own time, so an m, b or p closes the mouth when it is heard and ah, ee, oh, oo follow the
+  vowels (`face_rig.visemes_from_phones`). Quiet frames and gaps between words rest. Each shape holds at
+  least two frames. A voice with no timing falls back to loudness plus the letters of the line. Between
+  lines the pose's own painted mouth shows.
 - **Blink:** the closed-eye patch at uneven, seeded gaps of 2 to 5 seconds, sometimes twice quickly, never in step with another character (`src/lib/blink.ts`).
 - **Pose change:** a short stretch (pop) at the feet; a pose with `"shake": true` also shakes the camera.
 - **Camera:** each line eases to a new framing on the speaker (wide, close, medium in turn).

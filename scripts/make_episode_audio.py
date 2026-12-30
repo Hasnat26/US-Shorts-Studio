@@ -17,9 +17,10 @@ import numpy as np
 import soundfile as sf
 
 ROOT = Path(__file__).resolve().parent.parent
+synth_timed = None  # a voice table may also give Kokoro's word timing (plan item 3.1)
 if os.environ.get("STUDIO_VOICES_FILE"):
     sys.path.insert(0, str(ROOT / "scripts"))
-    from studio_voices import RATE, synth  # noqa: E402
+    from studio_voices import RATE, synth, synth_timed  # noqa: E402
 elif (ROOT / "scripts" / "private" / "voices.py").exists():
     sys.path.insert(0, str(ROOT / "scripts" / "private"))
     from voices import RATE, synth  # noqa: E402
@@ -56,19 +57,41 @@ def thunder(seconds: float = 2.2, seed: int = 3) -> np.ndarray:
     return (x / (np.abs(x).max() + 1e-9) * 0.45).astype(np.float32)
 
 
-def render(text: str, who: str) -> np.ndarray:
+def render(text: str, who: str):
+    """(audio, phones): phones are [[start_s, end_s, phonemes], ...] from the clip's start, or []."""
     if who == "sfx:thunder":
-        return thunder()
-    return trim(synth(who, text))
+        return thunder(), []
+    if synth_timed is not None:
+        a, phones = synth_timed(who, text)
+    else:
+        a, phones = synth(who, text), []
+    start, end = trim_bounds(a)
+    return a[start:end], clip_phones(phones, start / RATE, (end - start) / RATE)
+
+
+def trim_bounds(a: np.ndarray, margin_s: float = 0.06):
+    """Where the line's sound starts and ends, keeping a short margin: the silence Kokoro leaves is cut."""
+    loud = np.flatnonzero(np.abs(a) > 0.03)
+    if loud.size == 0:
+        return 0, len(a)
+    m = int(margin_s * RATE)
+    return max(0, loud[0] - m), min(len(a), loud[-1] + m)
 
 
 def trim(a: np.ndarray, margin_s: float = 0.06) -> np.ndarray:
     """Cut the silence Kokoro leaves before and after a line."""
-    loud = np.flatnonzero(np.abs(a) > 0.03)
-    if loud.size == 0:
-        return a
-    m = int(margin_s * RATE)
-    return a[max(0, loud[0] - m): loud[-1] + m]
+    start, end = trim_bounds(a, margin_s)
+    return a[start:end]
+
+
+def clip_phones(phones, cut_s, length_s):
+    """Move word times to the trimmed clip: subtract what was cut at the start, keep what is left inside."""
+    out = []
+    for start, end, ph in phones:
+        start, end = max(0.0, start - cut_s), min(length_s, end - cut_s)
+        if end > start:
+            out.append([round(start, 3), round(end, 3), ph])
+    return out
 
 
 def main(scene: str):
@@ -77,12 +100,15 @@ def main(scene: str):
     script = json.loads((scene_dir / "script.json").read_text(encoding="utf-8"))
     clips, t, items = [], START_S, []
     for lid, who, text, caption, pause, *_ in script["lines"]:  # optional 6th item: pose, 7th: background
-        a = render(text, who)
+        a, phones = render(text, who)
         start_f = round(t * FPS)
         dur_f = int(np.ceil(len(a) / RATE * FPS))
-        items.append({"id": lid, "speaker": who, "text": text, "caption": caption,
-                      "from": start_f, "to": start_f + dur_f,
-                      "env": [] if who.startswith("sfx:") else envelope(a)})
+        item = {"id": lid, "speaker": who, "text": text, "caption": caption,
+                "from": start_f, "to": start_f + dur_f,
+                "env": [] if who.startswith("sfx:") else envelope(a)}
+        if phones:
+            item["phones"] = phones
+        items.append(item)
         clips.append((t, a))
         print(f"{lid:8s} {who:12s} {start_f / FPS:5.2f}s +{len(a) / RATE:4.2f}s")
         # a sound effect may overlap the next line (negative pause = overlap)
