@@ -84,7 +84,8 @@ Each line is `{"id", "speaker", "text", "caption", "pause", "pose"?, "background
 `wide` in `/api/info`) is who is drawn during the line and is saved to that line's shot, with the speaker
 added and unknown names dropped; an empty list removes it. `background`
 is a name from the library in [Backgrounds per line](BACKGROUNDS.md). An empty caption becomes the
-spoken text when it fits the caption limit. A caller must show every line to the person before it
+spoken text when it fits the caption limit. The video shows the spoken text either way; the caption
+only marks key words with `*stars*`. A caller must show every line to the person before it
 sends `"approve": true`; the approval is tied to the saved `script.json` (lines and shot list).
 
 ## Limits

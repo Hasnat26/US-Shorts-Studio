@@ -3,7 +3,7 @@
 Reads  <scene_dir>/script.json   {"lines": [[id, speaker, text, caption, pause_s], ...]}
          shows[id].say = {"speed", "stress"} directs one line's voice (docs/STORY-FIRST.md).
          speaker = a key of voices.VOICES, or "sfx:thunder" (procedural, no caption).
-         caption may be "" (no caption shown for that line).
+         caption only marks key words in *stars* and may be ""; the video shows the spoken text.
 Writes public/<name>/narration.wav and <scene_dir>/timeline.json  (<name> = the folder name of scene_dir)
 Voices: scripts/private/voices.py if it exists (your own cast), otherwise scripts/voices_example.py.
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {captionParts} from '../src/lib/readAlong.ts';
 import {drift, layoutOf, lineCamera, onScreen, rainDrop} from '../src/lib/layout.ts';
 import {framePlace, groundOf, HOP, hopAt, idleMotion, flippedAt, mirrorX, nodAt, posePlace, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
 
@@ -231,4 +232,53 @@ test('no nod within 0.3 s of a turn', () => {
 	const three = {...two, c: member(900)};
 	assert.equal(nodAt([line('a', 30, 90), line('c', 92, 130)], 81, 'b', three, 30), null);
 	assert.ok(nodAt([line('a', 30, 90), line('c', 120, 160)], 81, 'b', three, 30));
+});
+
+// the 9x16 box: 752 px for text at 92 px; a line of frames 30-120
+const BOX = {width: 752, size: 92};
+const said30 = (text: string, more = {}) => ({text, caption: '', from: 30, to: 120, ...more});
+const flat = (parts: ReturnType<typeof captionParts>) => parts.flatMap((p) => p.words.map((w) => w.text));
+
+test('captions are the whole spoken text, in parts of a few words that fit two lines', () => {
+	for (const text of ['Look! I found a red ball!', "Thank you, Pip! Next, it is Tito's turn.",
+		"Yum, snack time! But first, let's go inside and wash our hands.", 'Remember everywhere together wonderful butterflies underneath mushrooms.']) {
+		const parts = captionParts(said30(text), 30, BOX);
+		assert.equal(flat(parts).join(' '), text);
+		for (const p of parts) {
+			assert.ok(p.words.length <= 5);
+			assert.ok(p.words.length === 1 || p.words.map((w) => w.text).join(' ').length <= 30, p.words.map((w) => w.text).join(' '));
+		}
+	}
+	const sizes = captionParts(said30('We look softly, and we do not touch.'), 30, BOX).map((p) => p.words.length);
+	assert.ok(sizes.every((n) => n >= 3 && n <= 5), String(sizes));
+});
+
+test('each part and word starts when the voice says it, skipping punctuation marks', () => {
+	const text = 'Hmm. I wanted to play by myself.';
+	const at = [0, 0.4, 0.5, 0.6, 1.0, 1.2, 1.5, 1.8, 2.4];
+	const phones = ['hm', '.', 'I', 'wˈɑntᵻd', 'tə', 'plˈA', 'bI', 'mIsˈɛlf', '.'].map((p, i) => [at[i], at[i] + 0.1, p] as const);
+	const parts = captionParts(said30(text, {phones}), 30, BOX);
+	assert.deepEqual(parts.flatMap((p) => p.words.map((w) => w.from)), [30, 45, 48, 60, 66, 75, 84]);
+	assert.equal(parts[0].from, 30);
+	assert.equal(parts.at(-1)!.to, 120);
+	for (let i = 1; i < parts.length; i++) {
+		assert.equal(parts[i].from, parts[i].words[0].from);
+		assert.equal(parts[i - 1].to, parts[i].from);
+	}
+});
+
+test('without word times, or with times that do not match, the words share the line evenly', () => {
+	for (const phones of [undefined, [[0, 1, 'wˈʌn']] as const]) {
+		const parts = captionParts(said30('one two three four five six', {phones}), 30, BOX);
+		assert.deepEqual(parts.flatMap((p) => p.words.map((w) => w.from)), [30, 45, 60, 75, 90, 105]);
+	}
+});
+
+test('the caption field only marks the key words, punctuation and case aside', () => {
+	const keys = (text: string, caption: string) => captionParts(said30(text, {caption}), 30, BOX)
+		.flatMap((p) => p.words).filter((w) => w.key).map((w) => w.text);
+	assert.deepEqual(keys("Next, it is Tito's turn.", "*Tito's* turn next"), ["Tito's"]);
+	assert.deepEqual(keys('Look! A red ball! Share it.', 'A *red ball*'), ['red', 'ball!']);
+	assert.deepEqual(keys('When we share, we have fun.', '*Share* with friends'), ['share,']);
+	assert.deepEqual(keys('Plants drink.', ''), []);
 });

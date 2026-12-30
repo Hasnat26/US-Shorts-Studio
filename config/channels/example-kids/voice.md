@@ -11,8 +11,9 @@ An original animated Shorts channel for young children: short gentle stories tha
 
 ## Who I'm talking to
 
-A 4-year-old watching on a parent's phone, and the parent sitting next to them. The child cannot
-read yet, so the spoken line carries the story and the caption repeats one key word.
+A 4-year-old watching on a parent's phone, and the parent sitting next to them. The child is
+only starting to read, so the screen shows every spoken word, a few at a time, with the word being said
+highlighted. One key word per line has its own colour: mark it in the caption, such as *seed*.
 
 ## How I actually talk
 

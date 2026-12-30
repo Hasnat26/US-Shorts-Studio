@@ -27,11 +27,14 @@ Run every command from the repository root.
   "title": "Short title",
   "description": "Two plain lines about what the viewer gets.",
   "lines": [
-    ["hook", "SPEAKER_ID", "Spoken words.", "Caption with *one* key word", 0.5],
+    ["hook", "SPEAKER_ID", "Spoken words.", "*word*", 0.5],
     ["end", "SPEAKER_ID", "Spoken words.", "Caption", 0]
   ]
 }
 ```
+
+   The video shows the spoken words as they are said. The fourth item only marks the key word, in
+   *stars* and spelled as spoken; it may be "".
 
    A line may add a sixth item, the speaker's pose, and a seventh, the place it moves to (a name in
    `assets/backgrounds/`, or the `backgrounds` list in `studio.local.json`). Use `null` as the sixth

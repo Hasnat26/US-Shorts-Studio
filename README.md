@@ -66,7 +66,7 @@ Clips rendered with this studio. Each shows one character taking their turn.
 | Puppet rig | `src/components/Puppet.tsx` | A painted PNG cut-out placed by its feet. It has painted eyelids for blinking, a mouth or beak opening driven by the voice-loudness envelope, squash and stretch, tilt, flip, and optional wing layers that flap around a pivot. |
 | Camera | `src/lib/camera.ts` | Keyframes `[frame, zoom, focusX, focusY]` with easing, over a painting that can be taller than the frame. The focus is clamped so the view never shows past the painting's edges. It also has `pulse`, `bump` and `shake` helpers for acting in code. |
 | Watercolour kit | `src/components/watercolor.tsx` | SVG filters for wobbly, pooled, rimmed edges, plus `Wash`, `Blob`, `Flower`, `Cloud` and `Paper`. Backgrounds and props are rendered once to PNG as Stills, because the filters are too heavy to run every frame. |
-| Captions | `src/components/Caption.tsx` | Big rounded captions centred in the safe area. Words wrapped in `*stars*` are highlighted. |
+| Captions | `src/components/Caption.tsx` | Big rounded read-along captions: the spoken words, a few at a time, with the word being said highlighted. A caption's `*stars*` mark key words. |
 | Safe-zone overlay | `src/components/SafeZone.tsx` | `SAFE = {right: 918, bottom: 1440}`. Render with `--props='{"safeZone":true}'` to tint the areas that the Shorts UI covers. |
 | Effects | `src/components/Sparkles.tsx` | Painted sparkle bursts and pop-in number badges. |
 | Timeline helpers | `src/lib/episode.ts`, `src/lib/motion.ts` | Line lookup, mouth envelopes and caption lists from `timeline.json`, plus eased tweens, natural blinks, idle bob and hops. |
