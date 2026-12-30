@@ -150,6 +150,14 @@ pose has `flap`. On its own lines it takes the pose the script gives it.
          "rig": {"pose_rig": "assets/characters/poses/mimi/cut/rig.json"}}
 ```
 
+## Listeners face the speaker
+
+Each pose in `rig.json` may say `"faces": "left"` or `"faces": "right"`: the way its painted body and face
+look. Leave it out for a front pose; `build` keeps it. While another character on screen is speaking, a
+listener whose pose looks away from the speaker is mirrored, about its feet (a flyer about its face), so
+feet, shadow and perch stay put. The speaker and front poses are never mirrored. Do not mark a character
+whose art would look wrong mirrored (text, a one-sided marking).
+
 ## How the face moves
 
 - **Mouth:** Kokoro gives the start and end of every word and its sounds; each word's sounds are spread

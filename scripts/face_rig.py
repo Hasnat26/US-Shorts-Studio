@@ -14,7 +14,8 @@ Starts from a folder of cut PNGs (see scripts/sheet_cut.py):
 rig.json, per pose: "face": [x, y, scale] is where the reference head's face centre sits in
 that pose's PNG, and how big that head is there compared with head-rest.png. "rot" tilts the
 patches (degrees), "mouth_offset" / "eyes_offset" nudge one patch in pose pixels, and
-"manual": true keeps build from overwriting that pose's numbers. "lift" raises the pose off
+"manual": true keeps build from overwriting that pose's numbers. "faces": "left" or "right" says which
+way the painted pose looks (leave it out for front). "lift" raises the pose off
 the ground (fraction of its height), for a jump. "shake": true shakes the camera on that pose.
 "body": [top, bottom] is where the body starts and ends in the PNG (top of head to soles). It sets the
 pose's size, so the character is equally tall in every pose. build fills it from the painted outline;
@@ -128,6 +129,8 @@ def rig_errors(rig, base=None):
         for key in ("manual", "shake", "blink"):
             if key in p and not isinstance(p[key], bool):
                 errors.append(f"{where}: {key} must be true or false.")
+        if "faces" in p and p["faces"] not in ("left", "right"):
+            errors.append(f"{where}: faces must be left or right (leave it out for front).")
         if "flap" in p:
             fl = p["flap"]
             if not (isinstance(fl, list) and 2 <= len(fl) <= 8 and all(isinstance(x, str) for x in fl)):
@@ -632,7 +635,7 @@ def build(cut, pose_names, default=None, lift=None, shake=(), flap=None, moods=N
             if score >= 0.55:
                 p["face"], p["rot"] = face, rot
         p["eyes_offset"] = eye_offset(_gray(img), ref_gray, parts, p)
-        for key in ("mouth_offset", "eyes_offset", "lift", "shake", "blink", "flap", "flap_fps"):
+        for key in ("mouth_offset", "eyes_offset", "lift", "shake", "blink", "flap", "flap_fps", "faces"):
             if key in prev:
                 p[key] = prev[key]
         if lift and name in lift:

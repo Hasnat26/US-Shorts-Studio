@@ -29,6 +29,8 @@ export type PoseEntry = {
 	/** other poses whose PNGs loop while this pose is held (wing frames), and how fast (default 10 a second) */
 	readonly flap?: readonly string[];
 	readonly flap_fps?: number;
+	/** the way the painted body and face look; missing = straight at the viewer, never flipped */
+	readonly faces?: 'left' | 'right';
 };
 
 export type PoseRig = {
@@ -163,4 +165,23 @@ export const poseAt = (lines: readonly PoseLine[], who: string, f: number, fallb
 		pose = next;
 	}
 	return {pose, since};
+};
+
+/** True when a listener should be mirrored at frame f: it looks one way and whoever is speaking stands the other way. */
+export const turnsToSpeaker = (lines: readonly {readonly speaker: string; readonly from: number; readonly to: number}[], f: number,
+	who: string, on: readonly string[], cast: Readonly<Record<string, {readonly cx: number}>>, faces: PoseEntry['faces']) => {
+	if (!faces || !on.includes(who)) return false;
+	const now = lines.filter((l) => f >= l.from && f < l.to);
+	if (now.some((l) => l.speaker === who)) return false;
+	const speaker = now.find((l) => on.includes(l.speaker) && cast[l.speaker]);
+	if (!speaker) return false;
+	const side = cast[speaker.speaker].cx - cast[who].cx;
+	return faces === 'left' ? side > 0 : side < 0;
+};
+
+/** The x (from the image's left, scene pixels) a flip mirrors about: where the shadow is, so feet and perch stay put. */
+export const mirrorX = (rig: PoseRig, pl: ReturnType<typeof posePlace>) => {
+	if (!grounded(rig) && !rig.perch) return pl.pose.face[0] * pl.k;
+	const [x0, x1] = pl.pose.foot ?? [0, pl.pose.w];
+	return ((x0 + x1) / 2) * pl.k;
 };

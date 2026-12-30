@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {drift, layoutOf, lineCamera, onScreen, rainDrop} from '../src/lib/layout.ts';
-import {framePlace, groundOf, HOP, hopAt, idleMotion, posePlace, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
+import {framePlace, groundOf, HOP, hopAt, idleMotion, mirrorX, posePlace, turnsToSpeaker, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
 
 const lines = [{from: 30, speaker: 'a'}, {from: 60, speaker: 'b'}, {from: 90, speaker: 'c'}];
 const faces: Record<string, number> = {a: 100, b: 1850, c: 960};
@@ -141,4 +141,30 @@ test('a prop on the ground gets a contact shadow on its line; floating and sky p
 	assert.equal(propShadow({shadow: false}, at, 1400), null);
 	const high = propShadow({}, {...at, bottom: 1000}, 1400);
 	assert.ok(high && high.cy === 1400 && high.w < s.w && high.opacity < s.opacity, 'in the air: smaller and fainter, still on the ground');
+});
+
+test('a listener turns only when the speaker is on the other side of where the pose faces', () => {
+	const talk = [{speaker: 'b', from: 10, to: 20}];
+	const cast = {a: {cx: 300}, b: {cx: 700}};
+	const turn = (faces: 'left' | 'right' | undefined, f = 15, on = ['a', 'b'], who = 'a', c = cast) =>
+		turnsToSpeaker(talk, f, who, on, c, faces);
+	assert.equal(turn('left'), true);
+	assert.equal(turn('right'), false); // already looking at the speaker
+	assert.equal(turn(undefined), false); // front
+	assert.equal(turn('left', 9), false); // nobody speaking yet
+	assert.equal(turn('left', 20), false); // the line is over
+	assert.equal(turn('left', 15, ['b']), false); // listener off screen
+	assert.equal(turn('left', 15, ['a']), false); // speaker off screen
+	assert.equal(turn('left', 15, ['a', 'b'], 'b'), false); // never the speaker
+	assert.equal(turn('right', 15, ['a', 'b'], 'a', {a: {cx: 900}, b: {cx: 700}}), true);
+	assert.equal(turn('left', 15, ['a', 'b'], 'a', {a: {cx: 700}, b: {cx: 700}}), false);
+});
+
+test('a flip mirrors about the point the shadow is under', () => {
+	const p = {file: 'a.png', w: 400, h: 600, face: [150, 100, 1], foot: [100, 200]} as const;
+	const rig = (name: string) => ({default_pose: name, poses: {[name]: p}}) as unknown as PoseRig;
+	for (const name of ['standing', 'flying']) {
+		const pl = posePlace(rig(name), name, 500, 1500, 400);
+		assert.equal(pl.left + mirrorX(rig(name), pl), shadowOf(rig(name), pl, 1500)!.cx);
+	}
 });
