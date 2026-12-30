@@ -7,7 +7,8 @@ import {Puppet, type Rig} from '../components/Puppet';
 import {SafeZoneOverlay} from '../components/SafeZone';
 import {cameraAt, pulse, shake} from '../lib/camera';
 import {layoutOf, lineCamera, onScreen, type Format} from '../lib/layout';
-import {blinkAt, bob} from '../lib/motion';
+import {bob} from '../lib/motion';
+import {blinkSeeded} from '../lib/blink';
 import {episode, type Timeline} from '../lib/episode';
 import {Shadow} from '../components/Shadow';
 import {flapFrame, groundOf, hopAt, idleMotion, poseAt, posePlace, shadowLine, shadowOf, type MouthShape, type PoseRig} from '../lib/poseRig';
@@ -58,7 +59,7 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
     const sway = bob(frame, 2, 54, i * 13);
     if (!isPoseRig(c.rig)) {
       return <Puppet key={id} rig={c.rig} cx={c.cx} bottom={c.bottom + sway} width={c.width}
-        blink={blinkAt(frame, 95, i * 19)} mouth={ep.mouthOf(id, frame)} />;
+        blink={blinkSeeded(frame, i + 1, timeline.fps || 30)} mouth={ep.mouthOf(id, frame)} />;
     }
     const line = timeline.lines.find(l => l.speaker === id && frame >= l.from && frame < l.to);
     const held = poseAt(timeline.lines, id, frame, c.rig.default_pose);
@@ -76,7 +77,7 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
     if (shade) shadows.push(<Shadow key={id} at={shade} />);
     return <PosePuppet key={id} rig={c.rig} pose={pose} frame={shown}
       cx={c.cx} bottom={y} width={c.width} air={air}
-      mouth={mouth} blink={blinkAt(frame, 95, i * 19) > 0.5}
+      mouth={mouth} blink={blinkSeeded(frame, i + 1, timeline.fps || 30) > 0.5}
       squash={(since >= 0 ? pulse(frame, since, -0.06, 8) : 1) * stretch} />;
   });
   const size = {w: layout.width, h: layout.height};

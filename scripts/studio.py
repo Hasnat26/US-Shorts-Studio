@@ -3,6 +3,7 @@ import argparse
 from datetime import datetime
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -19,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import face_rig  # noqa: E402  (validation and lip-sync helpers; image libraries load only when needed)
 import keyword_bank
+import sound
 import story
 import thumbnail
 
@@ -60,6 +62,15 @@ def load_config(path=None):
             raise ValueError(f"cast.{name}.idle_default must be true or false.")
         if "flap_fps" in c and not (type(c["flap_fps"]) in (int, float) and 1 <= c["flap_fps"] <= 30):
             raise ValueError(f"cast.{name}.flap_fps must be a number from 1 to 30.")
+    snd = cfg.get("sound")
+    if snd is not None:
+        if not isinstance(snd, dict) or set(snd) - {"effects", "music", "music_volume"}:
+            raise ValueError('"sound" takes only "effects", "music" and "music_volume".')
+        if any(k in snd and not isinstance(snd[k], bool) for k in ("effects", "music")):
+            raise ValueError("sound.effects and sound.music must be true or false.")
+        v = snd.get("music_volume", 0.05)
+        if not (type(v) in (int, float) and 0 < v <= sound.MUSIC_MAX):
+            raise ValueError(f"sound.music_volume must be above 0 and at most {sound.MUSIC_MAX}.")
     return cfg
 
 
@@ -165,12 +176,31 @@ def _box(rig, pose, c, flap=None):
     left = c["cx"] + (base["face"][0] - base["w"] / 2) * k_base - p["face"][0] * k
     soles = p["h"] if rig.get("perch") else p.get("feet", p["h"])  # a perched one sits on its branch
     top = c["bottom"] - k * (soles + p.get("lift", 0) * p["h"])
-    if flap:  # scaled and moved so its face lands on the pose's face
+    if flap:  # scaled and moved so its face lands on the pose's face, then turned about that face
         fr = rig["poses"][flap]
         face_x, face_y = left + p["face"][0] * k, top + p["face"][1] * k
+        spin = math.radians((p.get("rot") or 0) - (fr.get("rot") or 0))  # degrees clockwise, as framePlace
         k *= ratio(p, fr)
         p, left, top = fr, face_x - fr["face"][0] * k, face_y - fr["face"][1] * k
+        if spin:
+            corners = [(x, y) for x in (left, left + p["w"] * k) for y in (top, top + p["h"] * k)]
+            turned = [(face_x + (x - face_x) * math.cos(spin) - (y - face_y) * math.sin(spin),
+                       face_y + (x - face_x) * math.sin(spin) + (y - face_y) * math.cos(spin)) for x, y in corners]
+            xs, ys = zip(*turned)
+            return min(xs), min(ys), max(xs), max(ys)
     return left, top, left + p["w"] * k, top + p["h"] * k
+
+
+def _perch_box(rig, c):
+    """The branch a perched character sits on, placed as PosePuppet.tsx draws it, or None."""
+    perch = rig.get("perch")
+    if not perch:
+        return None
+    base = rig["poses"][rig["default_pose"]]
+    left, top, _, _ = _box(rig, rig["default_pose"], c)
+    k = c["width"] / base["w"]
+    x0, y0 = left + (perch["cx"] - perch["w"] / 2) * k, top + (perch["cy"] - perch["h"] / 2) * k
+    return x0, y0, x0 + perch["w"] * k, y0 + perch["h"] * k
 
 
 def _shown_box(rig, c, held, speaking):
@@ -180,6 +210,7 @@ def _shown_box(rig, c, held, speaking):
     rest = rig["default_pose"] if c.get("idle_default") else held
     boxes = [_box(rig, held, c)] if speaking else []
     boxes += [_box(rig, rest, c, f) for f in rig["poses"].get(rest, {}).get("flap") or [None]]
+    boxes += [b for b in [_perch_box(rig, c)] if b]
     left, top, right, bottom = zip(*boxes)
     return min(left), min(top), max(right), max(bottom)
 
@@ -545,6 +576,8 @@ def plan_prompt(cfg, profile, poses=None, backgrounds=None, must=()):
         + " The characters' own hands, fingers, paws, wings, feet and teeth need no object."
         + " Never put the setting, sky, day, night or a time such as morning in objects; the setting, time and weather fields say those."
         + on_note
+        + f" The first line is the hook: at most {story.HOOK_WORDS} words, a question or an exclamation, and"
+          " something the child can see happens or appears in it (an object, a creature or a pose)."
         + (f" The spoken lines must teach these facts, using each word exactly: {', '.join(must)}." if must else "")
     )
 
@@ -680,6 +713,8 @@ def render(cfg, name):
     timeline = add_poses_and_mouths(read_json(folder / "timeline.json"), data["lines"], poses)
     timeline = story.add_shots(timeline, data["shows"], cfg["cast"], assets_lib, staged)
     story.mix_weather(ROOT / "public" / slug / "narration.wav", timeline["lines"], timeline.get("fps", 30))
+    sound.mix_sound(ROOT / "public" / slug / "narration.wav", timeline["lines"], timeline.get("fps", 30),
+                    cfg.get("sound"), sound.rig_info(loaded), slug)
     props = {"timeline": timeline, "format": frame, "background": default_bg, "cast": {
         k: {"rig": rigs[k], **{x: v[x] for x in ("cx", "bottom", "width", "idle_default", "flap_fps") if x in v}}
         for k, v in cfg["cast"].items()
@@ -856,7 +891,28 @@ def validate_saved(cfg, profile, name):
     meta = read_json(folder / "metadata.json")
     errors = episode_errors(data, cfg["cast"], profile["format"], cast_poses(cfg["cast"]),
                             list_backgrounds(cfg)) + metadata_errors(meta)
-    return report(errors, str(folder.relative_to(ROOT)))
+    code = report(errors, str(folder.relative_to(ROOT)))
+    print_hook_notes(data, cfg)
+    return code
+
+
+def default_poses(cast):
+    """{speaker: default pose} of every pose-swap character."""
+    out = {}
+    for who, c in cast.items():
+        if isinstance(c.get("rig"), dict) and "pose_rig" in c["rig"]:
+            out[who] = face_rig.load_rig(pose_rig_path(c["rig"]["pose_rig"]))["default_pose"]
+    return out
+
+
+def print_hook_notes(data, cfg):
+    """The hook advice (docs/STORY-FIRST.md step 1). It changes no result: OK stays OK."""
+    try:
+        defaults = default_poses(cfg["cast"])
+    except (OSError, ValueError, KeyError):
+        defaults = {}
+    for note in story.hook_notes(data, defaults):
+        print("NOTE " + note)
 
 
 def merge_metadata(name, meta_path):
@@ -894,6 +950,7 @@ def shots(cfg, name):
     library = story.for_frame(story.load_library(), load_profile(cfg)["frame"])
     for r in story.asset_table(data, cfg["cast"], library):
         print(f"{r['status']:8} {r['kind']:18} {r['item']} ({', '.join(map(str, r['lines']))})")
+    print_hook_notes(data, cfg)
     return 0
 
 

@@ -178,6 +178,33 @@ class WebApiTests(Base):
         self.assertEqual(self.app.episodes()[0]["name"], name)
 
 
+class OnScreenTests(Base):
+    """Issue #14: the page can set who is on screen in a 16:9 line, and the speaker is always on."""
+
+    def setUp(self):
+        super().setUp()
+        self.app.cfg = {**self.app.cfg, "cast": {"pip": {}, "mimi": {}, "tito": {}}}
+        self.shows = {"hook": {"setting": "forest"}, "end": {"setting": "forest", "on": ["pip", "mimi"]}}
+        self.lines = [["hook", "mimi", "Hi!", "Hi!", 0.5], ["end", "pip", "Bye!", "Bye!", 0.5]]
+
+    def test_ticked_names_are_saved_and_the_speaker_is_added(self):
+        self.app.apply_on(self.shows, [{"on": ["tito"]}, {"on": ["pip", "tito", "tito"]}], self.lines)
+        self.assertEqual(self.shows["hook"]["on"], ["mimi", "tito"])
+        self.assertEqual(self.shows["end"]["on"], ["pip", "tito"])
+
+    def test_unknown_names_are_dropped_and_nothing_ticked_removes_on(self):
+        self.app.apply_on(self.shows, [{"on": ["nobody"]}, {"on": []}], self.lines)
+        self.assertEqual(self.shows["hook"], {"setting": "forest"})
+        self.assertNotIn("on", self.shows["end"])
+
+    def test_a_row_without_on_leaves_the_shot_alone(self):
+        self.app.apply_on(self.shows, [{}, {}], self.lines)
+        self.assertEqual(self.shows["end"]["on"], ["pip", "mimi"])
+
+    def test_the_page_is_told_whether_the_frame_is_wide(self):
+        self.assertIs(self.app.info()["wide"], False)
+
+
 class WebHttpTests(Base):
     """The same app behind the real HTTP server, checking the localhost guards."""
 

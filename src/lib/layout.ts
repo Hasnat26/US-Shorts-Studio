@@ -65,3 +65,15 @@ export const rainDrop = (i: number, frame: number, L: Layout) => ({
 	x: (i * 137) % (L.width + 100),
 	y: ((i * 263 + frame * (22 + (i % 5))) % (L.height + 80)) - 40,
 });
+
+/**
+ * The soft contact shadow of a prop (issue #15): on its ground line, under where it stands. A floating
+ * prop has none, and neither has one whose library entry says "shadow": false (a rainbow). A prop in the air (gliding in, or the little landing hop) casts a smaller, fainter one
+ * that grows as it comes down, like a character's. `bottom` is where the prop is now, `ground` its line.
+ */
+export const propShadow = (p: {readonly float?: boolean; readonly shadow?: boolean}, at: {readonly cx: number; readonly bottom: number; readonly width: number}, ground: number) => {
+	if (p.float || p.shadow === false) return null;
+	const near = 1 / (1 + Math.max(0, ground - at.bottom) / 300);
+	const w = at.width * 0.85 * near;
+	return {cx: at.cx, cy: ground, w, h: w * 0.22, opacity: 0.9 * near};
+};

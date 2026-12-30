@@ -4,6 +4,7 @@ A small page on your own computer for making one Short without terminal commands
 
 1. Write what the video should teach and press **Make script**.
 2. Read the lines. Change any word, speaker, pose, place (background), on-screen words or pause right there.
+   In a 16:9 episode each line also has a tick box per character for who is on screen; the speaker is always ticked.
 3. Tick the safety check and press **Render video**. The page shows progress, then plays the video
    with its title and description ready to copy.
 
@@ -70,7 +71,7 @@ Long steps run as one background job at a time; poll `GET /api/job`.
 
 | Method and path | Body | Answer |
 | --- | --- | --- |
-| `GET /api/info` | | cast with pose names, background names, default background, audience, line limits, output folder, current job |
+| `GET /api/info` | | cast with pose names, background names, default background, audience, line limits, output folder, `wide` (16:9), current job |
 | `POST /api/plan` | `{"topic": "...", "name": "optional-slug"}` | `202 {"job": ...}`; when done, `job.result` is the episode |
 | `GET /api/job` | | `{"job": {"kind", "name", "state": "running/done/failed", "stage", "percent", "error", "notes", "result", "log"}}` |
 | `GET /api/episodes` | | recent episodes `{name, title, video}` |
@@ -79,7 +80,9 @@ Long steps run as one background job at a time; poll `GET /api/job`.
 | `POST /api/episodes/<name>/render` | `{}` | `202 {"job": ...}`; `409` unless the current lines are approved |
 | `GET /videos/studio-<name>.mp4` | | the video (supports `Range`) |
 
-Each line is `{"id", "speaker", "text", "caption", "pause", "pose"?, "background"?}`; `background`
+Each line is `{"id", "speaker", "text", "caption", "pause", "pose"?, "background"?, "on"?}`; `on` (16:9,
+`wide` in `/api/info`) is who is drawn during the line and is saved to that line's shot, with the speaker
+added and unknown names dropped; an empty list removes it. `background`
 is a name from the library in [Backgrounds per line](BACKGROUNDS.md). An empty caption becomes the
 spoken text when it fits the caption limit. A caller must show every line to the person before it
 sends `"approve": true`; the approval is tied to the saved `script.json` (lines and shot list).

@@ -131,3 +131,14 @@ test('the pop stretches about the same row that is anchored, on a branch too', (
 	assert.equal(stood.top + stood.soles, 900);
 	assert.equal(sat.soles, 200 * sat.k);
 });
+
+test('a prop on the ground gets a contact shadow on its line; floating and sky props get none', async () => {
+	const {propShadow} = await import('../src/lib/layout.ts');
+	const at = {cx: 700, bottom: 1400, width: 160};
+	const s = propShadow({}, at, 1400);
+	assert.ok(s && s.cx === 700 && s.cy === 1400 && s.opacity > 0.8 && s.w > 100);
+	assert.equal(propShadow({float: true}, at, 1400), null);
+	assert.equal(propShadow({shadow: false}, at, 1400), null);
+	const high = propShadow({}, {...at, bottom: 1000}, 1400);
+	assert.ok(high && high.cy === 1400 && high.w < s.w && high.opacity < s.opacity, 'in the air: smaller and fainter, still on the ground');
+});
