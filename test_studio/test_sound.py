@@ -100,13 +100,28 @@ class MixTests(unittest.TestCase):
         sf.write(path, np.zeros(4 * RATE, dtype="float32"), RATE)
         return path
 
-    def test_off_unless_the_settings_ask_for_it(self):
+    def test_off_only_when_the_settings_turn_both_off(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = self.wav(tmp)
             before = path.read_bytes()
-            for settings in (None, {}, {"effects": False, "music": False}):
+            sound.mix_sound(path, [line(0, "pip"), line(1, "pip", "waving")], FPS,
+                            {"effects": False, "music": False}, RIGS, "ep")
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_on_by_default(self):
+        for settings in (None, {}):
+            with tempfile.TemporaryDirectory() as tmp:
+                path = self.wav(tmp)
                 sound.mix_sound(path, [line(0, "pip"), line(1, "pip", "waving")], FPS, settings, RIGS, "ep")
-                self.assertEqual(path.read_bytes(), before)
+                mixed, _ = sf.read(path, dtype="float32")
+                self.assertGreater(float(abs(mixed).max()), 0.03, settings)
+
+    def test_music_alone_when_effects_are_off(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.wav(tmp)
+            sound.mix_sound(path, [], FPS, {"effects": False}, RIGS, "ep")
+            mixed, _ = sf.read(path, dtype="float32")
+            self.assertGreater(float(abs(mixed).max()), 0.01)
 
     def test_mixed_in_at_the_same_length(self):
         with tempfile.TemporaryDirectory() as tmp:
