@@ -39,14 +39,19 @@ Run every command from the repository root.
    See docs/BACKGROUNDS.md.
 
    Story first (docs/STORY-FIRST.md): add `"shows"`, one shot per line id, listing everything the line
-   says is there. Use at most 3 settings. Never reword a line to avoid missing art.
+   says is there. Use at most 3 settings, one for a Short under 30 seconds unless the story moves.
+   Never reword a line to avoid missing art.
+
+   Plan first (docs/PRE-PRODUCTION.md): write the scene card and per-line staging notes in
+   `src/private/drafts/<episode-name>-staging.md`. Keep them out of the draft JSON: the studio checks that
+   file and turns it into the episode script.
 
 5. Run `PY scripts/studio.py import <episode-name> src/private/drafts/<episode-name>.json`. If the idea came from
    `PY scripts/studio.py topic`, add `--keyword "<the keyword>"`.
 6. If it prints `INVALID`, fix ONLY the listed problems in the draft file and run step 5 again.
    Stop after 3 failed tries and show the user the last problems.
 7. When it prints `OK saved ...`, run `PY scripts/studio.py shots <episode-name>` and show the user
-   the story, shot list and asset table. Stop until they approve.
+   the scene card, story, staging notes, shot list and asset table. Stop until they approve.
 8. After approval, run `PY scripts/studio.py approve <episode-name>`, make the `new` art, add it to `assets/library.json`, then run
    `PY scripts/studio.py render <episode-name>`.
 

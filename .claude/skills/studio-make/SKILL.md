@@ -40,7 +40,11 @@ For another cast, read the `cast` keys of the other `studio.*.local.json` files 
 1. Follow the **studio-episode** skill, steps 1 to 7, with CLAUDE.md "Story first": at most 3 settings,
    prefer existing ones, gentle for ages 3 to 6. Allowed speakers are CONFIG's cast.
    If the topic matches an entry in `data/keyword-bank.json`, pass `--keyword` to `import`.
-2. Show every line, the shot list and the asset table from `studio.py shots <name>`, and the CONFIG used.
+   Before the lines, write the scene card and the staging notes (one action, who is where, each object
+   by count and owner, first and last frame) in `src/private/drafts/<name>-staging.md`, as in
+   `docs/PRE-PRODUCTION.md`. A held object needs a pose painted with it: that is new art.
+2. Show the scene card, every line, the staging notes, the shot list and the asset table from
+   `studio.py shots <name>`, and the CONFIG used.
 3. **STOP (approval A).** If any item is `new`, say which and stop there too. Do not make art unless the
    owner asks; if they do, follow CLAUDE.md step 5, then show the table again.
 
@@ -52,7 +56,9 @@ For another cast, read the `cast` keys of the other `studio.*.local.json` files 
    - Short: `PY scripts/check_frames.py out/studio-<name>.mp4 out/check/<name> <sec> <sec> <sec>`
    - 16:9: `ffmpeg -ss <sec> -i out\studio-<name>.mp4 -frames:v 1 out\check\<name>\t<sec>.png`
      (`check_frames.py` marks Shorts zones, which are wrong for 16:9)
-3. Anything wrong: stop and tell.
+   Go through `docs/RENDER-CHECK.md` (18 symptoms) and note each one you find by number and time.
+3. Anything wrong: stop and tell, with the symptom numbers. A fix is one change per render, under a new
+   episode name.
 
 ## 3. Thumbnail, title, description, tags
 
