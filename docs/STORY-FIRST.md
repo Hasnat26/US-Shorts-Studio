@@ -64,6 +64,12 @@ A listener who looks at the speaker (or is painted front) gives one small nod ne
 1.2 s or more. A sad or flapping pose does not nod, nor does one turning around then. To keep everyone
 still on one line, give its shot `"listen": "still"`. Changing it needs a new approval.
 
+## Wind-up and settle
+
+A pose change gets a tiny dip just before and a soft settle after; a hop settles into its landing. The
+feet stay on the ground. There is none while flapping, nodding or turning around. To switch it off for a
+line, give its shot `"move": "plain"`. Changing it needs a new approval.
+
 ## Weather sounds
 
 Lines with `rain` or `storm` get a soft rain under them, and each storm starts with one distant rumble.

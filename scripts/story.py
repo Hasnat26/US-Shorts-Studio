@@ -160,6 +160,8 @@ def shows_errors(data, cast, library=None):
             errors += [f"{where}: {e}" for e in say_errors(shot["say"], line[2])]
         if "listen" in shot and shot["listen"] != "still":
             errors.append(f'{where}: listen is "still" (no nods on this line), or left out.')
+        if "move" in shot and shot["move"] != "plain":
+            errors.append(f'{where}: move is "plain" (no wind-up or settle on this line), or left out.')
         setting, objects, absent = shot.get("setting"), shot.get("objects", []), shot.get("absent", [])
         if not isinstance(setting, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", setting):
             errors.append(f"{where}: setting must be a lowercase name such as riverbank.")
@@ -320,6 +322,8 @@ def add_shots(timeline, shows, cast, library, staged):
             item["on"] = shot["on"]
         if "listen" in shot:
             item["listen"] = shot["listen"]
+        if "move" in shot:
+            item["move"] = shot["move"]
         item["props"], drawn = [], set()
         for thing in shot.get("objects", []):
             if object_kind(thing, shot, cast, library)[0] == "prop":

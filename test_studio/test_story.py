@@ -80,6 +80,20 @@ class ListenTests(unittest.TestCase):
         for bad in ("nod", "", None, True):
             self.assertIn("listen", " ".join(story.shows_errors(draft((line, shot(listen=bad))), CAST, LIB)), bad)
 
+    def test_move_may_only_be_plain(self):
+        line = "Look at me."
+        self.assertEqual(story.shows_errors(draft((line, shot(move="plain"))), CAST, LIB), [])
+        for bad in ("on", "", None, False):
+            self.assertIn("move", " ".join(story.shows_errors(draft((line, shot(move=bad))), CAST, LIB)), bad)
+
+    def test_move_reaches_the_timeline(self):
+        data = draft(("Look at me.", shot(move="plain")), ("Bye.", shot()))
+        timeline = {"lines": [{"id": line[0]} for line in data["lines"]]}
+        staged = {b["name"]: "bg.png" for b in LIB["backgrounds"]}
+        first, second = story.add_shots(timeline, data["shows"], CAST, LIB, staged)["lines"]
+        self.assertEqual(first["move"], "plain")
+        self.assertNotIn("move", second)
+
     def test_listen_reaches_the_timeline(self):
         data = draft(("Look at me.", shot(listen="still")), ("Bye.", shot()))
         timeline = {"lines": [{"id": line[0]} for line in data["lines"]]}
