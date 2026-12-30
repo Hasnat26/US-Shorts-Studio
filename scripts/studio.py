@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import face_rig  # noqa: E402  (validation and lip-sync helpers; image libraries load only when needed)
 import keyword_bank
+import sound
 import story
 import thumbnail
 
@@ -60,6 +61,15 @@ def load_config(path=None):
             raise ValueError(f"cast.{name}.idle_default must be true or false.")
         if "flap_fps" in c and not (type(c["flap_fps"]) in (int, float) and 1 <= c["flap_fps"] <= 30):
             raise ValueError(f"cast.{name}.flap_fps must be a number from 1 to 30.")
+    snd = cfg.get("sound")
+    if snd is not None:
+        if not isinstance(snd, dict) or set(snd) - {"effects", "music", "music_volume"}:
+            raise ValueError('"sound" takes only "effects", "music" and "music_volume".')
+        if any(k in snd and not isinstance(snd[k], bool) for k in ("effects", "music")):
+            raise ValueError("sound.effects and sound.music must be true or false.")
+        v = snd.get("music_volume", 0.05)
+        if not (type(v) in (int, float) and 0 < v <= sound.MUSIC_MAX):
+            raise ValueError(f"sound.music_volume must be above 0 and at most {sound.MUSIC_MAX}.")
     return cfg
 
 
@@ -680,6 +690,8 @@ def render(cfg, name):
     timeline = add_poses_and_mouths(read_json(folder / "timeline.json"), data["lines"], poses)
     timeline = story.add_shots(timeline, data["shows"], cfg["cast"], assets_lib, staged)
     story.mix_weather(ROOT / "public" / slug / "narration.wav", timeline["lines"], timeline.get("fps", 30))
+    sound.mix_sound(ROOT / "public" / slug / "narration.wav", timeline["lines"], timeline.get("fps", 30),
+                    cfg.get("sound"), sound.rig_info(loaded), slug)
     props = {"timeline": timeline, "format": frame, "background": default_bg, "cast": {
         k: {"rig": rigs[k], **{x: v[x] for x in ("cx", "bottom", "width", "idle_default", "flap_fps") if x in v}}
         for k, v in cfg["cast"].items()
