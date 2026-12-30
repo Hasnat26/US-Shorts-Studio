@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {drift, layoutOf, lineCamera, onScreen, rainDrop} from '../src/lib/layout.ts';
-import {framePlace, groundOf, HOP, hopAt, idleMotion, mirrorX, posePlace, turnsToSpeaker, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
+import {framePlace, groundOf, HOP, hopAt, idleMotion, flippedAt, mirrorX, posePlace, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
 
 const lines = [{from: 30, speaker: 'a'}, {from: 60, speaker: 'b'}, {from: 90, speaker: 'c'}];
 const faces: Record<string, number> = {a: 100, b: 1850, c: 960};
@@ -143,28 +143,55 @@ test('a prop on the ground gets a contact shadow on its line; floating and sky p
 	assert.ok(high && high.cy === 1400 && high.w < s.w && high.opacity < s.opacity, 'in the air: smaller and fainter, still on the ground');
 });
 
-test('a listener turns only when the speaker is on the other side of where the pose faces', () => {
-	const talk = [{speaker: 'b', from: 10, to: 20}];
-	const cast = {a: {cx: 300}, b: {cx: 700}};
-	const turn = (faces: 'left' | 'right' | undefined, f = 15, on = ['a', 'b'], who = 'a', c = cast) =>
-		turnsToSpeaker(talk, f, who, on, c, faces);
-	assert.equal(turn('left'), true);
-	assert.equal(turn('right'), false); // already looking at the speaker
-	assert.equal(turn(undefined), false); // front
-	assert.equal(turn('left', 9), false); // nobody speaking yet
-	assert.equal(turn('left', 20), false); // the line is over
-	assert.equal(turn('left', 15, ['b']), false); // listener off screen
-	assert.equal(turn('left', 15, ['a']), false); // speaker off screen
-	assert.equal(turn('left', 15, ['a', 'b'], 'b'), false); // never the speaker
-	assert.equal(turn('right', 15, ['a', 'b'], 'a', {a: {cx: 900}, b: {cx: 700}}), true);
-	assert.equal(turn('left', 15, ['a', 'b'], 'a', {a: {cx: 700}, b: {cx: 700}}), false);
+// a sits left, b in the middle, c right
+const cast = {a: {cx: 200}, b: {cx: 500}, c: {cx: 900}};
+const said = (speaker: string, from: number, on?: string[]) => ({speaker, from, to: from + 10, on});
+
+test('a listener turns to a speaker on the other side, and never the front or before anyone speaks', () => {
+	const talk = [said('a', 10)];
+	assert.equal(flippedAt(talk, 15, 'b', cast, 'right'), true);
+	assert.equal(flippedAt(talk, 15, 'b', cast, 'left'), false);
+	assert.equal(flippedAt(talk, 15, 'b', cast, undefined), false);
+	assert.equal(flippedAt(talk, 9, 'b', cast, 'right'), false);
 });
 
-test('a flip mirrors about the point the shadow is under', () => {
-	const p = {file: 'a.png', w: 400, h: 600, face: [150, 100, 1], foot: [100, 200]} as const;
-	const rig = (name: string) => ({default_pose: name, poses: {[name]: p}}) as unknown as PoseRig;
+test('no flicker: the direction holds through pauses and while speakers stay on one side', () => {
+	const talk = [said('a', 10), said('a', 40), said('c', 70)];
+	for (const f of [10, 25, 40, 55, 69]) assert.equal(flippedAt(talk, f, 'b', cast, 'right'), true, `frame ${f}`);
+	for (const f of [70, 200]) assert.equal(flippedAt(talk, f, 'b', cast, 'right'), false, `frame ${f}`);
+});
+
+test('a listener or a speaker that is off screen changes nothing', () => {
+	assert.equal(flippedAt([said('a', 10, ['a', 'c'])], 15, 'b', cast, 'right'), false);
+	assert.equal(flippedAt([said('a', 10, ['b', 'c'])], 15, 'b', cast, 'right'), false);
+});
+
+test('a speaker faces the character who spoke just before, else the nearest on screen', () => {
+	// no one before: c is nearer to b than a is (300 against 400)
+	assert.equal(flippedAt([said('b', 10)], 15, 'b', cast, 'left'), false);
+	assert.equal(flippedAt([said('b', 10)], 15, 'b', {...cast, c: {cx: 700}}, 'left'), true);
+	// a spoke before, so b looks left to a although c is nearer
+	const reply = [said('a', 10), said('b', 40)];
+	assert.equal(flippedAt(reply, 45, 'b', {...cast, c: {cx: 600}}, 'left'), false);
+	assert.equal(flippedAt(reply, 45, 'b', {...cast, c: {cx: 600}}, 'right'), true);
+	// b's own second line still answers a
+	assert.equal(flippedAt([...reply, said('b', 70)], 75, 'b', {...cast, c: {cx: 600}}, 'right'), true);
+	// a has left the screen: the nearest one there
+	assert.equal(flippedAt([said('a', 10), said('b', 40, ['b', 'c'])], 45, 'b', cast, 'left'), true);
+});
+
+test('a flip keeps the painted body where it is, with the shadow under the mirrored feet', () => {
+	const p = {file: 'a.png', w: 400, h: 600, face: [150, 100, 1], foot: [100, 200], span: [40, 360]} as const;
+	const rig = (name: string, extra = {}) => ({default_pose: name, poses: {[name]: p}, ...extra}) as unknown as PoseRig;
 	for (const name of ['standing', 'flying']) {
 		const pl = posePlace(rig(name), name, 500, 1500, 400);
-		assert.equal(pl.left + mirrorX(rig(name), pl), shadowOf(rig(name), pl, 1500)!.cx);
+		const axis = mirrorX(rig(name), pl);
+		assert.equal(axis, pl.left + 200 * pl.k); // the middle of the paint, so both edges land on each other
+		const plain = shadowOf(rig(name), pl, 1500)!;
+		assert.equal(shadowOf(rig(name), pl, 1500, axis)!.cx, 2 * axis - plain.cx);
 	}
+	// a perched character turns on its feet, so they stay on the branch
+	const sat = rig('perched', {perch: {}});
+	const pl = posePlace(sat, 'perched', 500, 1500, 400);
+	assert.equal(mirrorX(sat, pl), pl.left + 150 * pl.k);
 });

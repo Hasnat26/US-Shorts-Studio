@@ -160,7 +160,7 @@ def load_rig(path):
 
 
 def add_feet(pose, png):
-    """Note where a pose stands: "feet" = the row just under the soles, "foot" = the columns its feet span.
+    """Note where a pose stands: "feet" = the row just under the soles, "foot" = the columns its feet span, "span" = the columns the painted body spans.
     PNGs keep empty rows under the soles, so the image edge is not where the character touches the ground."""
     try:
         from PIL import Image
@@ -173,7 +173,7 @@ def add_feet(pose, png):
         return
     feet = box[3]
     band = solid.crop((0, feet - max(1, round((feet - box[1]) * 0.08)), solid.width, feet)).getbbox()
-    pose["feet"], pose["foot"] = feet, [band[0], band[2]]
+    pose["feet"], pose["foot"], pose["span"] = feet, [band[0], band[2]], [box[0], box[2]]
 
 
 def patch_place(pose, patch, ref, kind):

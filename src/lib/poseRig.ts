@@ -19,6 +19,8 @@ export type PoseEntry = {
 	/** the row just under the soles and the columns the feet span, read from the PNG by face_rig.load_rig */
 	readonly feet?: number;
 	readonly foot?: readonly [number, number];
+	/** the columns the painted body spans, read with the feet */
+	readonly span?: readonly [number, number];
 	readonly mouth_offset?: readonly [number, number];
 	readonly eyes_offset?: readonly [number, number];
 	readonly shake?: boolean;
@@ -114,7 +116,7 @@ export const idleMotion = (rig: PoseRig, bob: number) => {
  * The soft contact shadow of a pose placed by posePlace: centre, size and strength (0 to 1). It stays on
  * the ground line and gets smaller and fainter the higher the feet are; a flyer's is lighter and smaller.
  */
-export const shadowOf = (rig: PoseRig, pl: ReturnType<typeof posePlace>, ground: number) => {
+export const shadowOf = (rig: PoseRig, pl: ReturnType<typeof posePlace>, ground: number, flipAt?: number) => {
 	if (rig.perch) return null;
 	const flies = !grounded(rig);
 	const near = 1 / (1 + Math.max(0, ground - (pl.top + (pl.pose.feet ?? pl.pose.h) * pl.k)) / 300);
@@ -122,7 +124,7 @@ export const shadowOf = (rig: PoseRig, pl: ReturnType<typeof posePlace>, ground:
 	// a flyer's thin legs say little about its size, so it goes by the body's width
 	const w = (flies ? pl.w * 0.65 : (x1 - x0) * pl.k * 1.25) * near;
 	const cx = pl.left + (flies ? pl.pose.face[0] : (x0 + x1) / 2) * pl.k;
-	return {cx, cy: ground, w, h: w * 0.22, opacity: (flies ? 0.85 : 1) * near};
+	return {cx: flipAt === undefined ? cx : 2 * flipAt - cx, cy: ground, w, h: w * 0.22, opacity: (flies ? 0.85 : 1) * near};
 };
 
 /** Flap frames shown per second when neither the rig nor the cast entry says (3 wing beats with two frames). */
@@ -167,21 +169,34 @@ export const poseAt = (lines: readonly PoseLine[], who: string, f: number, fallb
 	return {pose, since};
 };
 
-/** True when a listener should be mirrored at frame f: it looks one way and whoever is speaking stands the other way. */
-export const turnsToSpeaker = (lines: readonly {readonly speaker: string; readonly from: number; readonly to: number}[], f: number,
-	who: string, on: readonly string[], cast: Readonly<Record<string, {readonly cx: number}>>, faces: PoseEntry['faces']) => {
-	if (!faces || !on.includes(who)) return false;
-	const now = lines.filter((l) => f >= l.from && f < l.to);
-	if (now.some((l) => l.speaker === who)) return false;
-	const speaker = now.find((l) => on.includes(l.speaker) && cast[l.speaker]);
-	if (!speaker) return false;
-	const side = cast[speaker.speaker].cx - cast[who].cx;
-	return faces === 'left' ? side > 0 : side < 0;
+/**
+ * Should `who` be mirrored at frame f? It keeps the way it last turned: to whoever last spoke, or, for its
+ * own line, to who spoke just before it (else the nearest on screen). `faces` is the way the pose is painted.
+ */
+export const flippedAt = (lines: readonly {readonly speaker: string; readonly from: number; readonly on?: readonly string[]}[], f: number,
+	who: string, cast: Readonly<Record<string, {readonly cx: number}>>, faces: PoseEntry['faces']) => {
+	let look: PoseEntry['faces'];
+	let before = ''; // the last other character to speak
+	for (const l of lines) {
+		if (l.from > f) break;
+		const on = l.on ?? Object.keys(cast);
+		let other = l.speaker;
+		if (other === who) {
+			const near = on.filter((id) => id !== who && cast[id]).sort((x, y) => Math.abs(cast[x].cx - cast[who].cx) - Math.abs(cast[y].cx - cast[who].cx));
+			other = near.includes(before) ? before : near[0];
+		} else before = other;
+		if (!on.includes(who) || !on.includes(other) || !cast[other]) continue;
+		const side = cast[other].cx - cast[who].cx;
+		if (side) look = side > 0 ? 'right' : 'left';
+	}
+	return !!faces && !!look && look !== faces;
 };
 
-/** The x (from the image's left, scene pixels) a flip mirrors about: where the shadow is, so feet and perch stay put. */
+/**
+ * The scene x a flip mirrors about: the middle of the painted body, so it
+ * stays where it is. A perched character turns on its feet instead, so they stay on the branch.
+ */
 export const mirrorX = (rig: PoseRig, pl: ReturnType<typeof posePlace>) => {
-	if (!grounded(rig) && !rig.perch) return pl.pose.face[0] * pl.k;
-	const [x0, x1] = pl.pose.foot ?? [0, pl.pose.w];
-	return ((x0 + x1) / 2) * pl.k;
+	const [x0, x1] = (rig.perch ? pl.pose.foot : pl.pose.span) ?? [0, pl.pose.w];
+	return pl.left + ((x0 + x1) / 2) * pl.k;
 };
