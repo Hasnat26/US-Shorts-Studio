@@ -13,6 +13,7 @@ def synth(speaker: str, text: str):
     return synth_voice(v["voice"], text, float(v.get("speed", 1)), float(v.get("pitch", 0)))
 
 
-def synth_timed(speaker: str, text: str):
+def synth_timed(speaker: str, text: str, speed: float = 1.0):
+    """speed is the line's own, on top of the speaker's."""
     v = VOICES[speaker]
-    return synth_voice_timed(v["voice"], text, float(v.get("speed", 1)), float(v.get("pitch", 0)))
+    return synth_voice_timed(v["voice"], text, float(v.get("speed", 1)) * speed, float(v.get("pitch", 0)))

@@ -44,6 +44,20 @@ A channel profile with `"frame": "16x9"` (see `config/channels/example-kids-long
   neighbour, leaves the frame or misses that ground line.
 - Tests: `python -m unittest discover -s test_studio` and `npm run test:layout`.
 
+## Voice direction
+
+A shot may carry `"say"`, which directs how its line is voiced:
+
+    "shows": {"hook": {"setting": "garden", "weather": "clear", "time": "day", "objects": [],
+                       "say": {"speed": 1.1, "stress": ["my"]}}}
+
+- `speed` multiplies the speaker's own speed from the cast: 0.8 to 1.2, 1.0 when missing. Below 1 for a
+  gentle or calm line, above 1 for an excited one.
+- `stress` lists words of the spoken text. Each gets misaki's markup `[word](+2)` for the voice only;
+  the text and the captions do not change. It lifts a weak word ("my", "not"). A word that already
+  carries stress, such as most nouns and verbs, sounds the same.
+- A line without `"say"` is voiced as before. Changing `say` needs a new approval.
+
 ## Weather sounds
 
 Lines with `rain` or `storm` get a soft rain under them, and each storm starts with one distant rumble.
