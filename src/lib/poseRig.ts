@@ -210,6 +210,13 @@ export const poseShown = (lines: readonly PoseLine[], who: string, f: number, ri
 		? {pose: rig.default_pose, since: -1}
 		: poseAt(lines, who, f, rig.default_pose);
 
+/** The way a character is seen to look at frame f: the painted way, mirrored when flipped. */
+const seenAt = (lines: readonly NodLine[], f: number, who: string, cast: Readonly<Record<string, Member>>, rig: PoseRig) => {
+	const faces = rig.poses[poseShown(lines, who, f, rig, cast[who].idle_default).pose]?.faces;
+	if (!faces) return 'front';
+	return (faces === 'right') !== flippedAt(lines, f, who, cast, faces) ? 'right' : 'left';
+};
+
 /** A listener's nod, in seconds, pixels and degrees. */
 const NOD = {len: 0.4, lead: 0.5, minLine: 1.2, settle: 0.3, dy: 5, deg: 1.2};
 
@@ -232,12 +239,7 @@ export const nodAt = (lines: readonly NodLine[], f: number, who: string, cast: R
 	if (lines.some((l) => l.speaker === who && l.from < start + len && l.to > start)) return null;
 	const {pose} = poseShown(lines, who, start, rig, me.idle_default);
 	if (pose === 'sad' || rig.poses[pose]?.flap?.length) return null;
-	// the way it is seen to look: the painted way, mirrored when flipped
-	const seen = (g: number) => {
-		const faces = rig.poses[poseShown(lines, who, g, rig, me.idle_default).pose]?.faces;
-		if (!faces) return 'front';
-		return (faces === 'right') !== flippedAt(lines, g, who, cast, faces) ? 'right' : 'left';
-	};
+	const seen = (g: number) => seenAt(lines, g, who, cast, rig);
 	const settle = Math.round(NOD.settle * fps);
 	for (let g = start - settle + 1; g <= start + len + settle; g++) if (g > 0 && seen(g) !== seen(g - 1)) return null;
 	const side = Math.sign(cast[line.speaker].cx - me.cx);
@@ -245,4 +247,41 @@ export const nodAt = (lines: readonly NodLine[], f: number, who: string, cast: R
 	if (way !== 'front' && way !== (side > 0 ? 'right' : 'left')) return null;
 	const bump = Math.sin((Math.PI * (f - start)) / len) ** 2;
 	return {dy: NOD.dy * bump, deg: NOD.deg * bump * side};
+};
+
+/** Anticipation and settle: seconds, and how far the height changes (1 = 100%). */
+const MOVE = {windUp: 0.15, settle: 0.25, dip: 0.025, over: 0.03};
+
+/**
+ * The height scale (about the feet) that winds up a pose change of `who` and settles it, or null at rest.
+ * A dip just before; after it a small overshoot that eases back. A hop is left alone in the air and
+ * settles into its landing. None for a "plain" line, or while flapping, nodding or turning around.
+ */
+export const moveAt = (lines: readonly (NodLine & {readonly move?: string})[], f: number, who: string,
+	cast: Readonly<Record<string, Member>>, fps = 30) => {
+	const me = cast[who];
+	const rig = me?.rig as PoseRig | undefined;
+	if (rig?.kind !== 'poses') return null;
+	const before = Math.round(MOVE.windUp * fps);
+	const after = Math.round(MOVE.settle * fps);
+	const shown = (g: number) => poseShown(lines, who, g, rig, me.idle_default);
+	const calm = (from: number, to: number, turnTo: number) => {
+		for (let g = Math.max(0, from); g < to; g++) if (rig.poses[shown(g).pose]?.flap?.length || nodAt(lines, g, who, cast, fps)) return false;
+		for (let g = Math.max(1, from); g <= turnTo; g++) if (seenAt(lines, g, who, cast, rig) !== seenAt(lines, g - 1, who, cast, rig)) return false;
+		return true;
+	};
+	for (let c = Math.max(1, f - HOP - after); c <= f + before; c++) {
+		const now = shown(c);
+		if (now.pose === shown(c - 1).pose) continue;
+		if (lines.filter((l) => l.from <= c).at(-1)?.move === 'plain') continue;
+		const hop = now.since === c && !!rig.poses[now.pose]?.lift;
+		const land = hop ? c + HOP : c;
+		if (f < c && f >= c - before) {
+			if (calm(c - before, c, c)) return 1 - MOVE.dip * Math.sin((Math.PI * (f - c + before + 1)) / (before + 1));
+		} else if (f >= land && f < land + after && shown(land).pose === now.pose && calm(land, land + after, land + after - 1)) {
+			const t = (f - land + 1) / (after + 1);
+			return 1 + (hop ? -1 : 1) * MOVE.over * Math.sin(2 * Math.PI * t) * (1 - t);
+		}
+	}
+	return null;
 };

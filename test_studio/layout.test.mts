@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {captionParts} from '../src/lib/readAlong.ts';
 import {drift, layoutOf, lineCamera, onScreen, rainDrop} from '../src/lib/layout.ts';
-import {framePlace, groundOf, HOP, hopAt, idleMotion, flippedAt, mirrorX, nodAt, posePlace, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
+import {framePlace, groundOf, HOP, hopAt, idleMotion, flippedAt, mirrorX, moveAt, nodAt, posePlace, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
 
 const lines = [{from: 30, speaker: 'a'}, {from: 60, speaker: 'b'}, {from: 90, speaker: 'c'}];
 const faces: Record<string, number> = {a: 100, b: 1850, c: 960};
@@ -281,4 +281,53 @@ test('the caption field only marks the key words, punctuation and case aside', (
 	assert.deepEqual(keys('Look! A red ball! Share it.', 'A *red ball*'), ['red', 'ball!']);
 	assert.deepEqual(keys('When we share, we have fun.', '*Share* with friends'), ['share,']);
 	assert.deepEqual(keys('Plants drink.', ''), []);
+});
+
+// at 30 fps: a wind-up of 5 frames before a change, a settle of 8 frames from it
+const mover = (cx: number, faces?: 'left' | 'right') => ({cx, idle_default: true, rig: {kind: 'poses', default_pose: 'standing', poses: {
+	standing: art(faces), sad: art(faces), jump: art(faces, {lift: 0.05}), flying: art(faces, {flap: ['flying']}),
+}} as unknown as PoseRig});
+const one = {a: mover(500)};
+const moves = (lines: ReturnType<typeof line>[], from: number, to: number, cast: Parameters<typeof moveAt>[3] = one, who = 'a') =>
+	Array.from({length: to - from}, (_, i) => moveAt(lines, from + i, who, cast, 30));
+
+test('a pose change is wound up with a small dip and settles with a small overshoot, at most 3 percent', () => {
+	const talk = [line('a', 30, 90, {pose: 'sad'})];
+	assert.equal(moveAt(talk, 24, 'a', one, 30), null);
+	const before = moves(talk, 25, 30) as number[];
+	assert.ok(before.every((s) => s < 1 && s >= 0.97), String(before));
+	const after = moves(talk, 30, 38) as number[];
+	assert.ok(after[1] > 1.01 && after.some((s) => s < 1), String(after)); // overshoot, then back
+	assert.ok(after.every((s) => Math.abs(s - 1) <= 0.03) && Math.abs(after[7] - 1) < 0.01, String(after));
+	assert.equal(moveAt(talk, 38, 'a', one, 30), null);
+	// the change back when the line ends moves too
+	assert.ok(moveAt(talk, 87, 'a', one, 30)! < 1 && moveAt(talk, 91, 'a', one, 30)! > 1);
+	assert.deepEqual(moves([line('a', 30, 90)], 0, 110).filter((s) => s !== null), []); // no change, no move
+});
+
+test('a hop is wound up before the takeoff and settles down into the landing', () => {
+	const talk = [line('a', 30, 90, {pose: 'jump'})];
+	assert.ok(moveAt(talk, 28, 'a', one, 30)! < 1);
+	assert.deepEqual(moves(talk, 30, 54).filter((s) => s !== null), []); // in the air
+	const landed = moves(talk, 54, 62) as number[];
+	assert.ok(landed[1] < 0.99 && landed.every((s) => Math.abs(s - 1) <= 0.03), String(landed));
+});
+
+test('no move for a plain shot, a flapping pose, a nod or a turn', () => {
+	assert.deepEqual(moves([line('a', 30, 90, {pose: 'sad', move: 'plain'})], 0, 110).filter((s) => s !== null), []);
+	// into a flap pose: nothing on its frames, the still pose before it may wind up
+	const flap = [line('a', 30, 90, {pose: 'flying'})];
+	assert.deepEqual(moves(flap, 30, 38).filter((s) => s !== null), []);
+	assert.ok(moveAt(flap, 28, 'a', one, 30)! < 1);
+	// a nods at frames 75-86 of b's line; its own change at 88 gets no wind-up over that
+	const pair = {a: mover(200), b: mover(700)};
+	const talk = [line('b', 30, 90), line('a', 88, 150, {pose: 'sad'})];
+	assert.ok(nodAt(talk, 81, 'a', pair, 30));
+	assert.deepEqual(moves(talk, 75, 88, pair).filter((s) => s !== null), []);
+	assert.ok(moveAt(talk, 89, 'a', pair, 30)! > 1);
+	// a turns to face b as its pose changes
+	const turners = {a: mover(200, 'left'), b: mover(700)};
+	const turn = [line('b', 0, 20), line('a', 60, 120, {pose: 'sad'})];
+	assert.ok(moveAt(turn, 61, 'a', turners, 30)! > 1); // already turned: it moves
+	assert.deepEqual(moves([line('b', 60, 70), line('a', 60, 120, {pose: 'sad'})], 55, 68, turners).filter((s) => s !== null), []);
 });

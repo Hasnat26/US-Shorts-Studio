@@ -12,7 +12,7 @@ import {bob} from '../lib/motion';
 import {blinkSeeded} from '../lib/blink';
 import {episode, type Timeline} from '../lib/episode';
 import {Shadow} from '../components/Shadow';
-import {flapFrame, groundOf, hopAt, idleMotion, nodAt, poseShown, posePlace, shadowLine, shadowOf, flippedAt, mirrorX, type MouthShape, type PoseRig} from '../lib/poseRig';
+import {flapFrame, groundOf, hopAt, idleMotion, moveAt, nodAt, poseShown, posePlace, shadowLine, shadowOf, flippedAt, mirrorX, type MouthShape, type PoseRig} from '../lib/poseRig';
 
 type CastEntry = {
   rig: Rig | PoseRig; cx: number; bottom: number; width: number;
@@ -81,7 +81,8 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
       cx={c.cx} bottom={y} width={c.width} air={air}
       flip={flip} nod={nodAt(timeline.lines, frame, id, cast, timeline.fps || 30)}
       mouth={mouth} blink={blinkSeeded(frame, i + 1, timeline.fps || 30) > 0.5}
-      squash={(since >= 0 ? pulse(frame, since, -0.06, 8) : 1) * stretch} />;
+      // the settle of a move takes the place of the old pop at a pose change
+      squash={(moveAt(timeline.lines, frame, id, cast, timeline.fps || 30) ?? (since >= 0 ? pulse(frame, since, -0.06, 8) : 1)) * stretch} />;
   });
   const size = {w: layout.width, h: layout.height};
   const keys = lineCamera(timeline.lines, who => (cast[who] ? facePoint(cast[who]).x : undefined), layout);
