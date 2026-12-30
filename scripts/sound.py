@@ -3,9 +3,9 @@ noise: no recordings are used, so no third-party licence applies (this file is u
 MIT licence). Quiet on purpose for ages 3 to 6: narration peaks near 0.7, effects stay under 0.1, and
 the music stays under 0.08 and dips further while anyone speaks.
 
-Turned on per settings file, off by default so older episodes render as they did:
+On by default. A settings file can turn either part off or change the music's level:
 
-    "sound": {"effects": true, "music": true, "music_volume": 0.05}
+    "sound": {"effects": false, "music": true, "music_volume": 0.04}
 
 Effects follow what is already on screen:
 - "pop": a character changes pose (the same moment as the squash pop in src/studio/Story.tsx);
@@ -16,7 +16,8 @@ import zlib
 
 GLIDE = 45  # frames a gliding prop is in the air, as in src/components/Backdrop.tsx
 MUSIC_MAX = 0.08
-SPEECH_DIP = 0.35  # the music's level while someone speaks, as a share of its own level
+SPEECH_DIP = 0.35
+DEFAULTS = {"effects": True, "music": True, "music_volume": 0.05}  # the music's level while someone speaks, as a share of its own level
 
 
 def _np():
@@ -207,8 +208,9 @@ def music_track(lines, length, fps, rate, seed, volume=0.05):
 
 
 def mix_sound(wav, lines, fps, settings, rigs, name):
-    """Add the effects and the music to the narration file. Nothing happens when both are off."""
-    settings = settings or {}
+    """Add the effects and the music to the narration file. Both are on unless the settings turn them off;
+    nothing happens when both are off."""
+    settings = {**DEFAULTS, **(settings or {})}
     if not (settings.get("effects") or settings.get("music")):
         return
     np = _np()

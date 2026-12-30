@@ -52,9 +52,10 @@ licence applies (the code is under this repository's MIT licence). Kept quiet fo
 
 ## Sound effects and music
 
-Off unless the settings file asks for them, so older episodes render as they did:
+On by default (effects, and music at 0.05). A settings file can turn either part off or change the
+music's level:
 
-    "sound": {"effects": true, "music": true, "music_volume": 0.05}
+    "sound": {"effects": false, "music": true, "music_volume": 0.04}
 
 - **Effects** follow what is on screen: a soft pop when a character changes pose, a rising "boing" when
   the new pose has a `lift` (a jump), and a whoosh and a soft landing when a prop glides in.
