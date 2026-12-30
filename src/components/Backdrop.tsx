@@ -1,10 +1,11 @@
 import React from 'react';
 import {AbsoluteFill, Img, staticFile} from 'remotion';
-import {drift, layoutOf, rainDrop, type Layout} from '../lib/layout';
+import {drift, layoutOf, propShadow, rainDrop, type Layout} from '../lib/layout';
+import {Shadow} from './Shadow';
 
 /** A thing the story names, standing or floating in front of the painting. */
 export type Prop = {
-	readonly src: string; readonly cx: number; readonly bottom: number; readonly width: number; readonly float?: boolean;
+	readonly src: string; readonly cx: number; readonly bottom: number; readonly width: number; readonly float?: boolean; readonly shadow?: boolean;
 	/** "glide-right": comes in from the upper right with its `flying` picture, then lands */
 	readonly enter?: string; readonly flying?: string; readonly flyingWidth?: number;
 };
@@ -127,9 +128,11 @@ export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion
 			</AbsoluteFill>
 			{(scene.props ?? []).map((p) => {
 				const at = propAt(p, frame - scene.from, frame, layout);
+				const shade = propShadow(p, at, p.bottom);
 				return (
+					<React.Fragment key={p.src}>
+					{shade ? <Shadow at={shade} /> : null}
 					<Img
-						key={p.src}
 						src={staticFile(at.src)}
 						style={{
 							position: 'absolute',
@@ -139,6 +142,7 @@ export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion
 							transform: at.tilt ? `rotate(${at.tilt}deg)` : undefined,
 						}}
 					/>
+					</React.Fragment>
 				);
 			})}
 		</AbsoluteFill>

@@ -296,6 +296,8 @@ def add_shots(timeline, shows, cast, library, staged):
                 drawn.add(p["name"])
                 prop = {"src": staged[p["name"]], "cx": p["cx"], "bottom": p["bottom"],
                         "width": p["width"], "float": bool(p.get("float"))}
+                if p.get("shadow") is False:  # a thing in the sky, such as a rainbow, casts none
+                    prop["shadow"] = False
                 if thing in shot.get("enter", {}):
                     prop.update(enter=shot["enter"][thing], flying=staged[p["name"] + ":flying"],
                                 flyingWidth=p.get("flying_width", p["width"]))

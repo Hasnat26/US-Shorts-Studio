@@ -76,3 +76,5 @@ Kept beside the art (git-ignored). Files are relative to `assets/`.
                 "cx": 700, "bottom": 1400, "width": 160, "float": false}]}
 
 A prop is drawn behind the characters, centred on `cx`, standing on `bottom`; `float` makes it bob.
+A prop that stands on the ground gets a soft contact shadow on its `bottom` line; a `float` prop gets none,
+and so does one with `"shadow": false` (a rainbow or anything else in the sky).

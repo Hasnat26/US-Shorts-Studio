@@ -104,6 +104,13 @@ class PropTests(unittest.TestCase):
                                {"riverbank": "bg/r.png", "red-ball": "props/b.png"})["lines"][0]
         self.assertEqual(len(line["props"]), 1)
 
+    def test_a_sky_prop_can_say_it_casts_no_shadow(self):
+        lib = {**LIB, "props": [{**LIB["props"][0], "shadow": False}]}
+        data = draft(("A red ball.", shot(objects=["red ball"])))
+        line = story.add_shots({"lines": [{"id": "l0"}]}, data["shows"], CAST, lib,
+                               {"riverbank": "bg/r.png", "red-ball": "props/b.png"})["lines"][0]
+        self.assertIs(line["props"][0]["shadow"], False)
+
 
 class GlideTests(unittest.TestCase):
     def glide(self, thing="red ball", how="glide-right", objects=("red ball",)):
