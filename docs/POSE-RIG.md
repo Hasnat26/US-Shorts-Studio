@@ -155,7 +155,7 @@ pose has `flap`. On its own lines it takes the pose the script gives it.
 - **Mouth:** while a line plays, the loudness of each frame decides open or closed, and the letters of
   the line, spread over the loud frames, pick ah, ee, oh, oo or m. Each shape holds at least two frames.
   Between lines the pose's own painted mouth shows.
-- **Blink:** the closed-eye patch, about every three seconds.
+- **Blink:** the closed-eye patch at uneven, seeded gaps of 2 to 5 seconds, sometimes twice quickly, never in step with another character (`src/lib/blink.ts`).
 - **Pose change:** a short stretch (pop) at the feet; a pose with `"shake": true` also shakes the camera.
 - **Camera:** each line eases to a new framing on the speaker (wide, close, medium in turn).
 - **Idle:** a flying character bobs; a standing one breathes from its feet.
