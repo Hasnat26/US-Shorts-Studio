@@ -349,9 +349,10 @@ def episode_errors(data, cast, fmt=None, poses=None, backgrounds=None):
         if not isinstance(text, str) or not 1 <= len(text.strip()) <= fmt["max_line_chars"]:
             size = len(text) if isinstance(text, str) else 0
             errors.append(f"{where}: spoken text is {size} characters; it must be 1 to {fmt['max_line_chars']}.")
-        if not isinstance(caption, str) or not 1 <= len(caption.strip()) <= fmt["max_caption_chars"]:
+        if not isinstance(caption, str) or len(caption.strip()) > fmt["max_caption_chars"]:
             size = len(caption) if isinstance(caption, str) else 0
-            errors.append(f"{where}: caption is {size} characters; it must be 1 to {fmt['max_caption_chars']}.")
+            errors.append(f"{where}: caption is {size} characters; it must be text of 0 to "
+                          f"{fmt['max_caption_chars']}. It only marks key words.")
         if type(pause) not in (int, float) or not 0 <= pause <= fmt["max_pause"]:
             errors.append(f"{where}: pause must be a number from 0 to {fmt['max_pause']}.")
     if "shows" in data:
@@ -563,6 +564,7 @@ def plan_prompt(cfg, profile, poses=None, backgrounds=None, must=()):
         f"Use {fmt['min_lines']} to {fmt['max_lines']} lines, each adding something; never pad. "
         f"Spoken text at most {fmt['max_line_chars']} characters, caption at most "
         f"{fmt['max_caption_chars']} characters, pause 0 to {fmt['max_pause']} seconds. "
+        "The screen shows the spoken text; the caption only marks its key word, in *stars* and spelled as spoken. "
         "ids are unique lowercase words such as hook, middle, end. "
         "Allowed speakers: " + ", ".join(cfg["cast"]) + ". "
         'Example item: ["hook", "' + next(iter(cfg["cast"])) + '", "Look up!", "Look *up*!", 0.5]'

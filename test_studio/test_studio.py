@@ -19,6 +19,14 @@ class StudioTests(unittest.TestCase):
     def test_valid(self):
         self.assertEqual(studio.validate_episode(self.data, {"pip": {}}), self.data)
 
+    def test_the_caption_is_an_optional_key_word_marker(self):
+        self.data["lines"][0][3] = ""
+        self.assertEqual(studio.validate_episode(self.data, {"pip": {}}), self.data)
+        for bad in (None, 5, "x" * 46):
+            self.data["lines"][0][3] = bad
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                studio.validate_episode(self.data, {"pip": {}})
+
     def test_unknown_speaker(self):
         with self.assertRaises(ValueError):
             studio.validate_episode(self.data, {"other": {}})

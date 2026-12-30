@@ -1,7 +1,8 @@
 import React from 'react';
 import {AbsoluteFill, Audio, staticFile, useCurrentFrame} from 'remotion';
 import {Backdrop, scenesOf} from '../components/Backdrop';
-import {Captions} from '../components/Caption';
+import {captionBox, Captions} from '../components/Caption';
+import {captionParts} from '../lib/readAlong';
 import {PosePuppet} from '../components/PosePuppet';
 import {Puppet, type Rig} from '../components/Puppet';
 import {SafeZoneOverlay} from '../components/SafeZone';
@@ -49,7 +50,9 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
   const ep = episode(timeline);
   const layout = layoutOf(format);
   const on = onScreen(timeline.lines, frame, Object.keys(cast));
-  const captions = timeline.lines.filter(l => l.caption).map(l => ({from: l.from, to: l.to, text: l.caption}));
+  // the screen shows what is said; a line's caption only marks its key words
+  const captions = timeline.lines.filter(l => !l.speaker.startsWith('sfx:'))
+    .flatMap(l => captionParts(l, timeline.fps || 30, captionBox(layout)));
   // a pose change can ask for a little camera shake (rig.json: "shake": true)
   let jolt = 0;
   const ground = groundOf(Object.values(cast), layout.pivotY);
