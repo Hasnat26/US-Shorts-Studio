@@ -200,3 +200,49 @@ export const mirrorX = (rig: PoseRig, pl: ReturnType<typeof posePlace>) => {
 	const [x0, x1] = (rig.perch ? pl.pose.foot : pl.pose.span) ?? [0, pl.pose.w];
 	return pl.left + ((x0 + x1) / 2) * pl.k;
 };
+
+type Member = {readonly cx: number; readonly rig: unknown; readonly idle_default?: boolean};
+type NodLine = PoseLine & {readonly on?: readonly string[]; readonly listen?: string};
+
+/** The pose drawn for a character at frame f: held from its latest line, or its default between lines when idle_default. */
+export const poseShown = (lines: readonly PoseLine[], who: string, f: number, rig: PoseRig, idleDefault?: boolean) =>
+	idleDefault && !lines.some((l) => l.speaker === who && f >= l.from && f < l.to)
+		? {pose: rig.default_pose, since: -1}
+		: poseAt(lines, who, f, rig.default_pose);
+
+/** A listener's nod, in seconds, pixels and degrees. */
+const NOD = {len: 0.4, lead: 0.5, minLine: 1.2, settle: 0.3, dy: 5, deg: 1.2};
+
+/**
+ * The nod of listener `who` at frame f, or null: one dip per spoken line, shortly before it ends, leaning
+ * toward the speaker. None for a short or "still" line, a sad or flapping pose, a listener looking away,
+ * or one that turns around then.
+ */
+export const nodAt = (lines: readonly NodLine[], f: number, who: string, cast: Readonly<Record<string, Member>>, fps = 30) => {
+	const len = Math.round(NOD.len * fps);
+	const lead = Math.round(NOD.lead * fps);
+	const line = lines.find((l) => f >= l.to - lead && f < l.to - lead + len);
+	const me = cast[who];
+	const rig = me?.rig as PoseRig | undefined;
+	if (!line || rig?.kind !== 'poses' || line.speaker === who || !cast[line.speaker]) return null;
+	if (line.listen === 'still' || line.to - line.from < NOD.minLine * fps) return null;
+	const on = line.on ?? Object.keys(cast);
+	if (!on.includes(who) || !on.includes(line.speaker)) return null;
+	const start = line.to - lead;
+	if (lines.some((l) => l.speaker === who && l.from < start + len && l.to > start)) return null;
+	const {pose} = poseShown(lines, who, start, rig, me.idle_default);
+	if (pose === 'sad' || rig.poses[pose]?.flap?.length) return null;
+	// the way it is seen to look: the painted way, mirrored when flipped
+	const seen = (g: number) => {
+		const faces = rig.poses[poseShown(lines, who, g, rig, me.idle_default).pose]?.faces;
+		if (!faces) return 'front';
+		return (faces === 'right') !== flippedAt(lines, g, who, cast, faces) ? 'right' : 'left';
+	};
+	const settle = Math.round(NOD.settle * fps);
+	for (let g = start - settle + 1; g <= start + len + settle; g++) if (g > 0 && seen(g) !== seen(g - 1)) return null;
+	const side = Math.sign(cast[line.speaker].cx - me.cx);
+	const way = seen(start);
+	if (way !== 'front' && way !== (side > 0 ? 'right' : 'left')) return null;
+	const bump = Math.sin((Math.PI * (f - start)) / len) ** 2;
+	return {dy: NOD.dy * bump, deg: NOD.deg * bump * side};
+};

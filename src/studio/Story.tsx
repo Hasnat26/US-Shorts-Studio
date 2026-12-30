@@ -11,7 +11,7 @@ import {bob} from '../lib/motion';
 import {blinkSeeded} from '../lib/blink';
 import {episode, type Timeline} from '../lib/episode';
 import {Shadow} from '../components/Shadow';
-import {flapFrame, groundOf, hopAt, idleMotion, poseAt, posePlace, shadowLine, shadowOf, flippedAt, mirrorX, type MouthShape, type PoseRig} from '../lib/poseRig';
+import {flapFrame, groundOf, hopAt, idleMotion, nodAt, poseShown, posePlace, shadowLine, shadowOf, flippedAt, mirrorX, type MouthShape, type PoseRig} from '../lib/poseRig';
 
 type CastEntry = {
   rig: Rig | PoseRig; cx: number; bottom: number; width: number;
@@ -62,10 +62,7 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
         blink={blinkSeeded(frame, i + 1, timeline.fps || 30)} mouth={ep.mouthOf(id, frame)} />;
     }
     const line = timeline.lines.find(l => l.speaker === id && frame >= l.from && frame < l.to);
-    const held = poseAt(timeline.lines, id, frame, c.rig.default_pose);
-    const idle = c.idle_default && !line;
-    const pose = idle ? c.rig.default_pose : held.pose;
-    const since = idle ? -1 : held.since;
+    const {pose, since} = poseShown(timeline.lines, id, frame, c.rig, c.idle_default);
     if (since >= 0 && c.rig.poses[pose]?.shake) jolt += shake(frame, since, 14, 9);
     const mouth = line ? ((line.vis?.[frame - line.from] ?? 'rest') as MouthShape) : null;
     // wings flap only while the character listens; on its own lines it holds the still pose and talks
@@ -79,7 +76,7 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
     if (shade) shadows.push(<Shadow key={id} at={shade} />);
     return <PosePuppet key={id} rig={c.rig} pose={pose} frame={shown}
       cx={c.cx} bottom={y} width={c.width} air={air}
-      flip={flip}
+      flip={flip} nod={nodAt(timeline.lines, frame, id, cast, timeline.fps || 30)}
       mouth={mouth} blink={blinkSeeded(frame, i + 1, timeline.fps || 30) > 0.5}
       squash={(since >= 0 ? pulse(frame, since, -0.06, 8) : 1) * stretch} />;
   });

@@ -24,7 +24,9 @@ export const PosePuppet: React.FC<{
 	readonly frame?: string;
 	/** how much of the pose's lift applies now (see hopAt) */
 	readonly air?: number;
-}> = ({rig, pose, cx, bottom, width, mouth = null, blink = false, squash = 1, flip = false, frame, air}) => {
+	/** a listener's dip and lean about the feet (see nodAt) */
+	readonly nod?: {readonly dy: number; readonly deg: number} | null;
+}> = ({rig, pose, cx, bottom, width, mouth = null, blink = false, squash = 1, flip = false, frame, air, nod}) => {
 	const pl = framePlace(rig, pose, frame ?? pose, cx, bottom, width, air);
 	const spin = 'spin' in pl ? pl.spin : 0;
 	const patch = (src: string, box: PatchBox, kind: 'mouth' | 'eyes') => {
@@ -68,7 +70,7 @@ export const PosePuppet: React.FC<{
 				height: pl.h,
 				// a flap frame turns about its pose's middle, so the pinned head stays put
 				transformOrigin: `${flip ? mirrorX(rig, posePlace(rig, pose, cx, bottom, width, air)) - pl.left : pl.w / 2}px ${pl.soles}px`,
-				transform: `scaleX(${(flip ? -1 : 1) / Math.sqrt(squash)}) scaleY(${squash})`,
+				transform: `${nod ? `translateY(${nod.dy}px) rotate(${nod.deg}deg) ` : ''}scaleX(${(flip ? -1 : 1) / Math.sqrt(squash)}) scaleY(${squash})`,
 			}}
 		>
 			<div
