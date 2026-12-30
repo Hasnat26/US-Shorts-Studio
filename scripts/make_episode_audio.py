@@ -1,6 +1,7 @@
 """Voice a scene with Kokoro-82M (local, CPU) and write its timeline.
 
 Reads  <scene_dir>/script.json   {"lines": [[id, speaker, text, caption, pause_s], ...]}
+         shows[id].say = {"speed", "stress"} directs one line's voice (docs/STORY-FIRST.md).
          speaker = a key of voices.VOICES, or "sfx:thunder" (procedural, no caption).
          caption may be "" (no caption shown for that line).
 Writes public/<name>/narration.wav and <scene_dir>/timeline.json  (<name> = the folder name of scene_dir)
@@ -15,6 +16,8 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
+
+import story
 
 ROOT = Path(__file__).resolve().parent.parent
 synth_timed = None  # a voice table may also give Kokoro's word timing (plan item 3.1)
@@ -57,11 +60,15 @@ def thunder(seconds: float = 2.2, seed: int = 3) -> np.ndarray:
     return (x / (np.abs(x).max() + 1e-9) * 0.45).astype(np.float32)
 
 
-def render(text: str, who: str):
+def render(text: str, who: str, say=None):
     """(audio, phones): phones are [[start_s, end_s, phonemes], ...] from the clip's start, or []."""
     if who == "sfx:thunder":
         return thunder(), []
-    if synth_timed is not None:
+    if say:  # shows[<id>]["say"]: this line's own speed and stressed words
+        if synth_timed is None:
+            raise SystemExit("A line has \"say\": voice it through scripts/studio.py.")
+        a, phones = synth_timed(who, story.mark_stress(text, say.get("stress", [])), say.get("speed", 1.0))
+    elif synth_timed is not None:
         a, phones = synth_timed(who, text)
     else:
         a, phones = synth(who, text), []
@@ -100,7 +107,7 @@ def main(scene: str):
     script = json.loads((scene_dir / "script.json").read_text(encoding="utf-8"))
     clips, t, items = [], START_S, []
     for lid, who, text, caption, pause, *_ in script["lines"]:  # optional 6th item: pose, 7th: background
-        a, phones = render(text, who)
+        a, phones = render(text, who, script.get("shows", {}).get(lid, {}).get("say"))
         start_f = round(t * FPS)
         dur_f = int(np.ceil(len(a) / RATE * FPS))
         item = {"id": lid, "speaker": who, "text": text, "caption": caption,

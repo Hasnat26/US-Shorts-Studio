@@ -105,6 +105,33 @@ def outdoor_settings(library):
     return {b.get("setting") for b in library["backgrounds"] if b.get("place") == "outdoor"}
 
 
+def _whole_word(word):
+    """The word on its own, not inside another word ("see" is not in "seed", "bee" is not in "bee's")."""
+    return re.compile(rf"(?<![\w'’]){re.escape(word)}(?![\w'’])", re.I)
+
+
+def mark_stress(text, stress):
+    """misaki's stress markup, [word](+2). It lifts a weak word; a word already stressed sounds the same."""
+    for word in dict.fromkeys(w.lower() for w in stress):
+        text = _whole_word(word).sub(lambda m: f"[{m[0]}](+2)", text)
+    return text
+
+
+def say_errors(say, text):
+    """Voice direction for one line: {"speed": 0.8 to 1.2, "stress": [words of the line]}."""
+    if not isinstance(say, dict) or set(say) - {"speed", "stress"}:
+        return ['say is {"speed": number, "stress": [words]}.']
+    errors = []
+    speed, stress = say.get("speed", 1.0), say.get("stress", [])
+    if type(speed) not in (int, float) or not 0.8 <= speed <= 1.2:
+        errors.append("say speed is a number from 0.8 to 1.2.")
+    if not isinstance(stress, list) or not all(
+            isinstance(w, str) and re.fullmatch(r"\w+(?:['’]\w+)*", w) and _whole_word(w).search(str(text))
+            for w in stress):
+        errors.append("say stress is a list of single words from the line's spoken text.")
+    return errors
+
+
 def shows_errors(data, cast, library=None):
     """Every problem with the shot list itself. Missing art is not an error here: see missing()."""
     library = library or load_library()
@@ -129,6 +156,8 @@ def shows_errors(data, cast, library=None):
         if not isinstance(shot, dict):
             errors.append(f"{where}: no shot in shows for id {line[0]!r}.")
             continue
+        if "say" in shot:
+            errors += [f"{where}: {e}" for e in say_errors(shot["say"], line[2])]
         setting, objects, absent = shot.get("setting"), shot.get("objects", []), shot.get("absent", [])
         if not isinstance(setting, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", setting):
             errors.append(f"{where}: setting must be a lowercase name such as riverbank.")
