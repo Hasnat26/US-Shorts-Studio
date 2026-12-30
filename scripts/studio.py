@@ -769,7 +769,8 @@ def add_poses_and_mouths(timeline, script_lines, poses):
         if item["speaker"] in poses:
             if line and line_pose(line):
                 item["pose"] = line_pose(line)
-            item["vis"] = face_rig.visemes(item["text"], item["env"])
+            item["vis"] = (face_rig.visemes_from_phones(item["phones"], item["env"], timeline.get("fps", 30))
+                           if item.get("phones") else face_rig.visemes(item["text"], item["env"]))
     return timeline
 
 
