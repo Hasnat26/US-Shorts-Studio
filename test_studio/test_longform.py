@@ -138,6 +138,26 @@ class ShownPictureTests(unittest.TestCase):
         rigs = {"ducky": {**RIG, "default_pose": "pointing"}, "bruno": RIG}
         self.assertIn("outside", self.errors(rigs, {"ducky": 200, "bruno": 1300}, pose="standing"))
 
+    def test_a_tilted_flap_frame_is_checked_as_it_is_drawn(self):
+        # issue #13: framePlace turns a flap frame by the pose's rot minus the frame's; the box must grow with it
+        tilted = {"default_pose": "flying", "poses": {
+            "flying": {"w": 500, "h": 500, "face": [250, 200, 1], "rot": 0, "flap": ["up"]},
+            "up": {"w": 500, "h": 500, "face": [250, 200, 1], "rot": -30}}}
+        flat = {**tilted, "poses": {**tilted["poses"], "up": {**tilted["poses"]["up"], "rot": 0}}}
+        c = {"cx": 960, "bottom": 600, "width": 300}
+        a, b = studio._box(tilted, "flying", c, "up"), studio._box(flat, "flying", c, "up")
+        self.assertLess(a[0], b[0])
+        self.assertGreater(a[2], b[2])
+        self.assertGreater(a[3], b[3])
+
+    def test_a_perch_branch_counts_as_part_of_the_character(self):
+        # issue #13: the owl's branch is wider than the owl; a neighbour may not cross it
+        owl = {"default_pose": "standing", "perch": {"file": "branch.png", "cx": 250, "cy": 690, "w": 1500, "h": 120},
+               "poses": {"standing": {"w": 500, "h": 700, "face": [250, 200, 1]}}}
+        rigs = {"ducky": owl, "bruno": RIG}
+        self.assertEqual(self.errors({"ducky": RIG, "bruno": RIG}, {"ducky": 700, "bruno": 1250}), "")
+        self.assertIn("overlap", self.errors(rigs, {"ducky": 700, "bruno": 1250}))
+
     def test_the_camera_push_keeps_a_margin(self):
         self.assertIn("outside", self.errors({"ducky": RIG, "bruno": RIG}, {"ducky": 160, "bruno": 1300}))
 

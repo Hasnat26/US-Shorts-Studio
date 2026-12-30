@@ -3,6 +3,7 @@ import argparse
 from datetime import datetime
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -175,12 +176,31 @@ def _box(rig, pose, c, flap=None):
     left = c["cx"] + (base["face"][0] - base["w"] / 2) * k_base - p["face"][0] * k
     soles = p["h"] if rig.get("perch") else p.get("feet", p["h"])  # a perched one sits on its branch
     top = c["bottom"] - k * (soles + p.get("lift", 0) * p["h"])
-    if flap:  # scaled and moved so its face lands on the pose's face
+    if flap:  # scaled and moved so its face lands on the pose's face, then turned about that face
         fr = rig["poses"][flap]
         face_x, face_y = left + p["face"][0] * k, top + p["face"][1] * k
+        spin = math.radians((p.get("rot") or 0) - (fr.get("rot") or 0))  # degrees clockwise, as framePlace
         k *= ratio(p, fr)
         p, left, top = fr, face_x - fr["face"][0] * k, face_y - fr["face"][1] * k
+        if spin:
+            corners = [(x, y) for x in (left, left + p["w"] * k) for y in (top, top + p["h"] * k)]
+            turned = [(face_x + (x - face_x) * math.cos(spin) - (y - face_y) * math.sin(spin),
+                       face_y + (x - face_x) * math.sin(spin) + (y - face_y) * math.cos(spin)) for x, y in corners]
+            xs, ys = zip(*turned)
+            return min(xs), min(ys), max(xs), max(ys)
     return left, top, left + p["w"] * k, top + p["h"] * k
+
+
+def _perch_box(rig, c):
+    """The branch a perched character sits on, placed as PosePuppet.tsx draws it, or None."""
+    perch = rig.get("perch")
+    if not perch:
+        return None
+    base = rig["poses"][rig["default_pose"]]
+    left, top, _, _ = _box(rig, rig["default_pose"], c)
+    k = c["width"] / base["w"]
+    x0, y0 = left + (perch["cx"] - perch["w"] / 2) * k, top + (perch["cy"] - perch["h"] / 2) * k
+    return x0, y0, x0 + perch["w"] * k, y0 + perch["h"] * k
 
 
 def _shown_box(rig, c, held, speaking):
@@ -190,6 +210,7 @@ def _shown_box(rig, c, held, speaking):
     rest = rig["default_pose"] if c.get("idle_default") else held
     boxes = [_box(rig, held, c)] if speaking else []
     boxes += [_box(rig, rest, c, f) for f in rig["poses"].get(rest, {}).get("flap") or [None]]
+    boxes += [b for b in [_perch_box(rig, c)] if b]
     left, top, right, bottom = zip(*boxes)
     return min(left), min(top), max(right), max(bottom)
 
