@@ -58,6 +58,12 @@ A shot may carry `"say"`, which directs how its line is voiced:
   carries stress, such as most nouns and verbs, sounds the same.
 - A line without `"say"` is voiced as before. Changing `say` needs a new approval.
 
+## Listener nods
+
+A listener who looks at the speaker (or is painted front) gives one small nod near the end of each line of
+1.2 s or more. A sad or flapping pose does not nod, nor does one turning around then. To keep everyone
+still on one line, give its shot `"listen": "still"`. Changing it needs a new approval.
+
 ## Weather sounds
 
 Lines with `rain` or `storm` get a soft rain under them, and each storm starts with one distant rumble.

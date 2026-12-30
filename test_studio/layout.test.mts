@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {drift, layoutOf, lineCamera, onScreen, rainDrop} from '../src/lib/layout.ts';
-import {framePlace, groundOf, HOP, hopAt, idleMotion, flippedAt, mirrorX, posePlace, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
+import {framePlace, groundOf, HOP, hopAt, idleMotion, flippedAt, mirrorX, nodAt, posePlace, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
 
 const lines = [{from: 30, speaker: 'a'}, {from: 60, speaker: 'b'}, {from: 90, speaker: 'c'}];
 const faces: Record<string, number> = {a: 100, b: 1850, c: 960};
@@ -194,4 +194,41 @@ test('a flip keeps the painted body where it is, with the shadow under the mirro
 	const sat = rig('perched', {perch: {}});
 	const pl = posePlace(sat, 'perched', 500, 1500, 400);
 	assert.equal(mirrorX(sat, pl), pl.left + 150 * pl.k);
+});
+
+// at 30 fps: a line of frames 30-90 is nodded at from 75 (0.5 s before its end) for 12 frames
+const art = (faces?: 'left' | 'right', more = {}) => ({file: 'a.png', w: 400, h: 600, face: [200, 100, 1], faces, ...more});
+const member = (cx: number, faces?: 'left' | 'right', more = {}) => ({cx, idle_default: true,
+	rig: {kind: 'poses', default_pose: 'standing', poses: {standing: art(faces, more), sad: art(faces)}} as unknown as PoseRig});
+const two = {a: member(200), b: member(700, 'right')};
+const line = (speaker: string, from: number, to: number, more = {}) => ({speaker, from, to, ...more});
+
+test('a listener nods once, near the end of the line, down and up and toward the speaker', () => {
+	const talk = [line('a', 30, 90)];
+	assert.equal(nodAt(talk, 74, 'b', two, 30), null);
+	assert.equal(nodAt(talk, 87, 'b', two, 30), null);
+	const mid = nodAt(talk, 81, 'b', two, 30)!;
+	assert.ok(mid.dy > 3 && mid.dy <= 6);
+	assert.ok(mid.deg < -0.5 && mid.deg >= -2); // the speaker is on the left
+	assert.ok(nodAt(talk, 76, 'b', two, 30)!.dy < 1); // eased in
+	assert.ok(nodAt([line('b', 30, 90)], 81, 'a', two, 30)!.deg > 0); // a front listener nods too
+	assert.equal(nodAt(talk, 81, 'a', two, 30), null); // never the speaker
+});
+
+test('no nod for a short line, a still shot, a sad or flapping listener, or someone off screen', () => {
+	const talk = [line('a', 30, 90)];
+	assert.equal(nodAt([line('a', 55, 90)], 81, 'b', two, 30), null); // 35 frames is under 1.2 s
+	assert.equal(nodAt([line('a', 30, 90, {listen: 'still'})], 81, 'b', two, 30), null);
+	assert.equal(nodAt(talk, 81, 'b', {...two, b: member(700, 'right', {flap: ['x', 'y']})}, 30), null);
+	const sad = [{speaker: 'b', from: 0, to: 20, pose: 'sad'}, ...talk];
+	assert.equal(nodAt(sad, 81, 'b', {...two, b: {...two.b, idle_default: false}}, 30), null);
+	assert.equal(nodAt([line('a', 30, 90, {on: ['a']})], 81, 'b', two, 30), null);
+	assert.equal(nodAt([line('a', 30, 90, {on: ['b']})], 81, 'b', two, 30), null);
+});
+
+test('no nod within 0.3 s of a turn', () => {
+	// c speaks from the other side right after a, so b turns at 92: 5 frames after the nod would end
+	const three = {...two, c: member(900)};
+	assert.equal(nodAt([line('a', 30, 90), line('c', 92, 130)], 81, 'b', three, 30), null);
+	assert.ok(nodAt([line('a', 30, 90), line('c', 120, 160)], 81, 'b', three, 30));
 });

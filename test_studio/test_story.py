@@ -72,6 +72,23 @@ class ShotListTests(unittest.TestCase):
         self.assertTrue(story.shows_errors(draft(("Hi.", shot(when="noon"))), CAST, LIB))
 
 
+class ListenTests(unittest.TestCase):
+    def test_listen_may_only_be_still(self):
+        line = "Look at me."
+        self.assertEqual(story.shows_errors(draft((line, shot())), CAST, LIB), [])
+        self.assertEqual(story.shows_errors(draft((line, shot(listen="still"))), CAST, LIB), [])
+        for bad in ("nod", "", None, True):
+            self.assertIn("listen", " ".join(story.shows_errors(draft((line, shot(listen=bad))), CAST, LIB)), bad)
+
+    def test_listen_reaches_the_timeline(self):
+        data = draft(("Look at me.", shot(listen="still")), ("Bye.", shot()))
+        timeline = {"lines": [{"id": line[0]} for line in data["lines"]]}
+        staged = {b["name"]: "bg.png" for b in LIB["backgrounds"]}
+        first, second = story.add_shots(timeline, data["shows"], CAST, LIB, staged)["lines"]
+        self.assertEqual(first["listen"], "still")
+        self.assertNotIn("listen", second)
+
+
 class AssetTableTests(unittest.TestCase):
     def test_reuse_variant_and_new(self):
         data = draft(("Hi.", shot(objects=["bridge", "red ball", "mimi"])),
