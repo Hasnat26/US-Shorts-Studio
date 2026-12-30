@@ -2,8 +2,10 @@
 
 Every video is made in this order, so nothing is narrated that is not on screen.
 
-1. **Story.** At most 3 settings per Short; prefer settings that already exist. For ages 3 to 6 weather
-   such as a storm stays gentle, never scary.
+1. **Story.** At most 3 settings per Short; prefer settings that already exist, and plan one setting
+   for a Short under 30 seconds unless the story needs a move. For ages 3 to 6 weather such as a storm
+   stays gentle, never scary. Write the scene card and the staging notes first:
+   [PRE-PRODUCTION.md](PRE-PRODUCTION.md).
 2. **Shot list.** `"shows"` in the draft, one shot per line id:
 
        "shows": {"hook": {"setting": "riverbank", "weather": "clear", "time": "day", "objects": ["blue bird"]}}
@@ -22,8 +24,10 @@ Every video is made in this order, so nothing is narrated that is not on screen.
 4. **Approval.** Show the story, shot list and table, and wait. Never reword a line to avoid missing art.
 5. **Art.** Paint in the same watercolour storybook style, with an existing background attached as the
    style reference, and keep the ground line where characters stand at the same height. Add each item to
-   the library.
-6. **Render.** It refuses while any item is `new`, or when there is no shot list.
+   the library. Name new files with a version (`bg_riverbank-rain_v2.jpeg`) and never paint over one;
+   prompts for turnarounds and "same image, but ..." edits are in PRE-PRODUCTION.md.
+6. **Render.** It refuses while any item is `new`, or when there is no shot list. Then check the frames
+   with [RENDER-CHECK.md](RENDER-CHECK.md), one fix per render.
 
 ## Long-form 16:9
 

@@ -1,0 +1,62 @@
+# Render check
+
+Run this after every render, before approval B (studio-make step 2). Pull frames with
+`check_frames.py` (Shorts) or ffmpeg (16:9), and watch the whole MP4 once with sound. The owner's own
+full watch at approval B is still required; this check does not replace it.
+
+**Source.** The 18 symptoms are the workshop list from Higgsfield's AI film workshop (slide 82,
+December 2026), written for generated video. Below, each one is mapped to what it looks like in our
+2D rig renders. Where a symptom cannot happen here, it says so. The mapping is ours.
+
+Write down every symptom you find by its number (for example "A6 at 0:12, Mimi") before fixing anything.
+
+## Image
+
+| # | Workshop symptom | In our renders, look for |
+|---|---|---|
+| I1 | Oversharpening and halos | light or dark fringes around cut-out characters and props (raise `--seal` or re-cut, see POSE-RIG.md) |
+| I2 | Flat light from nowhere | a character or prop lit from another side than the background, or a prop with no shadow (issue #15) |
+| I3 | Waxy skin, no catchlight | eyes that look dead: the blink patch stuck, or eyes patch off the face (check `calibration.png`) |
+| I4 | Mush in fine detail | soft or blocky fur and paper texture: art scaled up too far, or an over-compressed upload copy |
+| I5 | Everything in focus | not a defect for flat storybook art; check only that captions stay readable over busy art |
+| I6 | A plastic, game-render look | art that drifts from watercolour on warm cream paper (CHARACTER_BIBLE): glossy, 3D, hard outlines |
+
+## Acting
+
+| # | Workshop symptom | In our renders, look for |
+|---|---|---|
+| A1 | An emotion played as a caricature | a pose bigger than the line: jumping on a calm line, surprised on a plain fact |
+| A2 | Tears on demand | a sad pose with no reason in the story; sadness stays mild for ages 3 to 6 |
+| A3 | Blinking on repeat | blinks at a fixed, machine-like beat, or two characters blinking together |
+| A4 | A listener frozen like a statue | a character who is on screen and not speaking stays in the same still pose for many lines |
+| A5 | Sighs and breaths nobody wrote | sounds that are not in the script: clicks, breaths or noise in the voice, weather sound on a clear line |
+| A6 | The wrong mouth speaking | lips moving on a character who is not the speaker, a sad pose talking, or the mouth patch off the face |
+
+## Physics
+
+| # | Workshop symptom | In our renders, look for |
+|---|---|---|
+| P1 | Bodies that morph or melt | a pose swap that jumps in place or height, or a cut with a torn edge |
+| P2 | A hit with the wrong reaction | a reaction pose that comes before its cause, or none after it |
+| P3 | Things changing size | a character or prop bigger or smaller between lines (the Tito size bug, fixed in PR #9) |
+| P4 | Movement in the wrong direction | a glide from the wrong side, or a character facing away from the one they talk to |
+| P5 | Objects passing through each other | props or characters overlapping, a prop drawn over a face, feet off the ground line |
+| P6 | A wound gone by the next shot | a state that changes without a line: wet fur dry, a prop gone or doubled between lines |
+
+## When something is wrong: four steps
+
+FACT (slide 83): the workshop's order is name what broke, ask why, change the input, one change per run.
+
+1. **Name it** by its number above, with the time and the character.
+2. **Ask why.** Find the cause in the input: the line, the shot list, the pose named, the library entry,
+   `rig.json`, or the art file. Say it as a guess until the next render confirms it.
+3. **Change the input**, never the output: fix the draft, the library or the rig, not the MP4.
+4. **One change per render.** Render again under a new episode name (render never overwrites) and
+   check the same frames. Two changes at once hide which one worked.
+
+## When to stop and re-plan
+
+- The same symptom comes back after a fix: the guessed cause was wrong. Look again at step 2.
+- A fix fails twice the same way: stop adding fixes. Change the plan: another pose, another place on
+  screen, or split the line into two.
+- Never reword a line to hide a symptom (STORY-FIRST step 4). Show the owner and ask.
