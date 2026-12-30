@@ -38,3 +38,4 @@ video { width: 100%; max-width: 360px; aspect-ratio: 9 / 16; background: #000; b
 .copytext { white-space: pre-wrap; margin: 0; background: #f6f3ec; padding: 8px; border-radius: 8px; }
 .recent { padding-left: 18px; }
 .recent li { margin: 4px 0; }
+.on-screen { display: flex; gap: 0.8rem; flex-wrap: wrap; font-size: 0.9rem; margin: 0.3rem 0; }

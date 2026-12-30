@@ -101,6 +101,7 @@ class StudioApp:
                 "backgrounds": self.backgrounds, "default_background": self.cfg.get("background", ""),
                 "audience": self.profile["audience"], "language": self.profile["language"],
                 "format": self.profile["format"], "output_dir": self.output_dir,
+                "wide": self.profile.get("frame") == "16x9",
                 "job": self.job.public() if self.job else None}
 
     def job_status(self):
@@ -158,8 +159,11 @@ class StudioApp:
         script = studio.read_json(folder / "script.json")
         meta = studio.read_json(folder / "metadata.json") if (folder / "metadata.json").is_file() else {}
         rows = []
+        shows = script.get("shows") or {}
         for line in script.get("lines", []):
             row = {"id": line[0], "speaker": line[1], "text": line[2], "caption": line[3], "pause": line[4]}
+            if isinstance(shows.get(line[0]), dict) and "on" in shows[line[0]]:
+                row["on"] = shows[line[0]]["on"]
             if studio.line_pose(line):
                 row["pose"] = line[5]
             if studio.line_background(line):
@@ -214,6 +218,23 @@ class StudioApp:
             lines.append(line)
         return lines
 
+    def apply_on(self, shows, rows, lines):
+        """Who is on screen in each line (a 16:9 shot's "on", issue #14). The speaker is always on; an
+        unknown name is dropped; an empty list removes "on", so everyone is drawn."""
+        if not isinstance(shows, dict) or not isinstance(rows, list):
+            return
+        for row, line in zip(rows, lines):
+            if not isinstance(row, dict) or "on" not in row or not isinstance(shows.get(line[0]), dict):
+                continue
+            on = row["on"] if isinstance(row["on"], list) else []
+            on = [c for c in dict.fromkeys(on) if c in self.cfg["cast"]]
+            if on and line[1] in self.cfg["cast"] and line[1] not in on:
+                on.insert(0, line[1])
+            if on:
+                shows[line[0]]["on"] = on
+            else:
+                shows[line[0]].pop("on", None)
+
     def save(self, name, payload):
         """Save the edited title, description and lines. Approve only a valid script."""
         if not isinstance(payload, dict):
@@ -229,6 +250,7 @@ class StudioApp:
         meta["title"] = str(payload.get("title", "")).strip()
         meta["description"] = str(payload.get("description", "")).strip()
         script = studio.read_json(folder / "script.json")  # keeps the shot list
+        self.apply_on(script.get("shows"), payload.get("lines"), lines)
         studio.write_json(folder / "script.json", {**script, "lines": lines})
         studio.write_json(meta_path, meta)
         errors = self.errors(name)

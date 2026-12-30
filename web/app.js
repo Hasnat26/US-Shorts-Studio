@@ -114,6 +114,23 @@ function lineRow(line, n) {
   speaker.addEventListener("change", fillPoses);
   fillPoses();
 
+  // 16:9 only: who is drawn during the line; the speaker is always ticked (issue #14)
+  const onScreen = el("span", { className: "on-screen" + (info.wide ? "" : " hidden"), title: "On screen in this line" });
+  const ticked = new Set(line.on || info.cast.map((c) => c.id));
+  for (const c of info.cast) {
+    const box = el("input", { type: "checkbox", value: c.id, "aria-label": c.id + " on screen" });
+    box.checked = ticked.has(c.id);
+    onScreen.append(el("label", { className: "on-label" }, [box, document.createTextNode(" " + c.id)]));
+  }
+  const keepSpeakerOn = () => {
+    for (const box of onScreen.querySelectorAll("input")) {
+      box.disabled = box.value === speaker.value;
+      if (box.disabled) box.checked = true;
+    }
+  };
+  speaker.addEventListener("change", keepSpeakerOn);
+  keepSpeakerOn();
+
   // where the line takes place; empty = stay where the line before was
   const bgs = info.backgrounds || [];
   const background = el("select", { className: "background", "aria-label": "Place (background)",
@@ -146,7 +163,7 @@ function lineRow(line, n) {
   row.append(
     el("div", { className: "line-head" }, [el("strong", { className: "num", text: String(n) }), speaker, pose, background,
       el("label", { className: "pause-label", text: "pause s " }, [pause]), remove]),
-    text, caption, count,
+    onScreen, text, caption, count,
   );
   return row;
 }
@@ -173,6 +190,7 @@ function collectRows() {
     if (pose) r.pose = pose;
     const background = row.querySelector(".background").value;
     if (background) r.background = background;
+    if (info.wide) r.on = [...row.querySelectorAll(".on-screen input:checked")].map((b) => b.value);
     return r;
   });
 }
