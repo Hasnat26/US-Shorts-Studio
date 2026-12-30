@@ -162,9 +162,11 @@ class FaceRigBuildTests(unittest.TestCase):
             self.assertTrue(rig["poses"]["big"]["shake"])
             # a hand-tuned pose survives a rebuild
             rig["poses"]["stand"].update({"face": [1, 2, 0.5], "manual": True})
+            rig["poses"]["big"]["faces"] = "left"
             (cut / "rig.json").write_text(json.dumps(rig), encoding="utf-8")
             face_rig.build(cut, ["stand", "big"])
             self.assertEqual(face_rig.load_rig(cut / "rig.json")["poses"]["stand"]["face"], [1, 2, 0.5])
+            self.assertEqual(face_rig.load_rig(cut / "rig.json")["poses"]["big"]["faces"], "left")
 
 
 @unittest.skipUnless(HAVE_IMAGE, "needs numpy, Pillow and scipy")
@@ -346,6 +348,14 @@ class RigValidationTests(unittest.TestCase):
 
     def test_example_is_valid(self):
         self.assertEqual(face_rig.rig_errors(self.example()), [])
+
+    def test_faces_is_left_or_right(self):
+        rig = self.example()
+        rig["poses"]["standing"]["faces"] = "left"
+        rig["poses"]["waving"]["faces"] = "right"
+        self.assertEqual(face_rig.rig_errors(rig), [])
+        rig["poses"]["waving"]["faces"] = "front"
+        self.assertIn("pose waving: faces", " ".join(face_rig.rig_errors(rig)))
 
     def test_problems_listed(self):
         rig = self.example()

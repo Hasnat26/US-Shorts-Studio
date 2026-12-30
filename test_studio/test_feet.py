@@ -45,6 +45,7 @@ class Feet(unittest.TestCase):
         pose = self.rig()["poses"]["stand"]
         self.assertEqual(pose["feet"], 180)
         self.assertEqual(pose["foot"], [30, 75])
+        self.assertEqual(pose["span"], [5, 95])  # the painted body, side to side
 
     def test_the_soles_land_on_the_ground_line(self):
         rig = self.rig()

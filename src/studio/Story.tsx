@@ -11,7 +11,7 @@ import {bob} from '../lib/motion';
 import {blinkSeeded} from '../lib/blink';
 import {episode, type Timeline} from '../lib/episode';
 import {Shadow} from '../components/Shadow';
-import {flapFrame, groundOf, hopAt, idleMotion, poseAt, posePlace, shadowLine, shadowOf, type MouthShape, type PoseRig} from '../lib/poseRig';
+import {flapFrame, groundOf, hopAt, idleMotion, poseAt, posePlace, shadowLine, shadowOf, flippedAt, mirrorX, type MouthShape, type PoseRig} from '../lib/poseRig';
 
 type CastEntry = {
   rig: Rig | PoseRig; cx: number; bottom: number; width: number;
@@ -73,10 +73,13 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
     const {dy, stretch} = idleMotion(c.rig, sway);
     const y = c.bottom + dy;
     const air = hopAt(frame - since);
-    const shade = shadowOf(c.rig, posePlace(c.rig, pose, c.cx, y, c.width, air), shadowLine(c.rig, c.bottom, ground));
+    const place = posePlace(c.rig, pose, c.cx, y, c.width, air);
+    const flip = flippedAt(timeline.lines, frame, id, cast, c.rig.poses[pose]?.faces);
+    const shade = shadowOf(c.rig, place, shadowLine(c.rig, c.bottom, ground), flip ? mirrorX(c.rig, place) : undefined);
     if (shade) shadows.push(<Shadow key={id} at={shade} />);
     return <PosePuppet key={id} rig={c.rig} pose={pose} frame={shown}
       cx={c.cx} bottom={y} width={c.width} air={air}
+      flip={flip}
       mouth={mouth} blink={blinkSeeded(frame, i + 1, timeline.fps || 30) > 0.5}
       squash={(since >= 0 ? pulse(frame, since, -0.06, 8) : 1) * stretch} />;
   });
