@@ -32,6 +32,9 @@ class ProblemTests(unittest.TestCase):
     def test_a_frame_the_story_leaves_empty_is_not_a_missing_copy(self):
         self.assertEqual(check_prop.problems([at(150), []], [1, 0]), {})
 
+    def test_a_prop_still_coming_in_is_not_measured(self):
+        self.assertEqual(check_prop.problems([[], at(150, 900), at(150, 100)], [None, None, 1]), {})
+
     def test_a_jump_fails_and_a_glide_passes(self):
         self.assertEqual(check_prop.problems([at(150, 100), at(150, 140), at(150, 180)]), {})
         self.assertEqual(check_prop.problems([at(150, 100), at(150, 300)]), {"jumped": [1]})

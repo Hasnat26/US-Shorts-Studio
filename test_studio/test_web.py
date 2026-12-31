@@ -49,6 +49,9 @@ class Base(unittest.TestCase):
             self.addCleanup(p.stop)
         self.drive = self.tmp / "drive"
         self.planner = mock.Mock(return_value=json.loads(json.dumps(DRAFT)))
+        gate = mock.patch.object(web.qc, "gate")  # the fake renderer writes no QC report
+        self.gate = gate.start()
+        self.addCleanup(gate.stop)
         self.app = web.StudioApp(self.cfg_path, str(self.drive), render_runner=self.fake_render,
                                  planner=self.planner)
 
@@ -132,6 +135,11 @@ class WebApiTests(Base):
         self.assertEqual(lines[0][5], "sad")
         self.app.poses = {}
         self.assertEqual(len(self.app.rows_to_lines([{"speaker": "pip", "text": "Hi", "pose": "sad"}])[0]), 5)
+
+    def test_a_video_that_did_not_pass_the_gate_is_not_copied(self):
+        self.gate.side_effect = ValueError("open")
+        self.assertIsNone(self.app.copy_to_output("anything"))
+        self.assertFalse(self.drive.exists() and any(self.drive.iterdir()))
 
     def test_render_and_copy_to_output_folder(self):
         name = self.planned()

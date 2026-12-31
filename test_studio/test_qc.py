@@ -60,8 +60,9 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual((status, manual), ("unlocked", {}))
         self.assertIn("1 of 2 frames", why)
 
-    def test_a_failed_segment_that_changed_is_checked_again(self):
-        self.assertEqual(qc.judge(seg([]), seg(["x"], P5="FAIL"), ["z"])[0], "re-rendered")
+    def test_a_failed_segment_that_changed_keeps_the_fail_until_it_is_passed(self):
+        status, _, manual = qc.judge(seg([]), seg(["x"], P5="FAIL", P1="PASS"), ["z"])
+        self.assertEqual((status, list(manual), manual["P5"]["status"]), ("re-rendered", ["P5"], "FAIL"))
 
 
 class MovedCutTests(unittest.TestCase):
@@ -117,6 +118,19 @@ class GateTests(unittest.TestCase):
         qc.mark(self.folder, "all", "all", "pass", "looked")
         with self.assertRaisesRegex(ValueError, "P5 FAIL"):
             qc.gate(self.folder)
+
+    def test_a_script_edit_after_the_run_blocks(self):
+        qc.mark(self.folder, "all", "all", "pass", "looked")
+        (self.folder / "script.json").write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "script changed"):
+            qc.gate(self.folder)
+
+    def test_what_could_not_be_measured_must_be_seen(self):
+        self.report["by_eye"] = True
+        qc.save(self.folder, self.report)
+        self.assertIn("Q2", qc.open_items(self.report)[0])
+        qc.mark(self.folder, "all", "all", "pass", "looked")
+        self.assertEqual(qc.gate(self.folder).name, "v.mp4")
 
     def test_another_file_at_the_video_path_blocks(self):
         (self.folder / "v.mp4").write_bytes(b"other")

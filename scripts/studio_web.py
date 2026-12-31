@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 import webbrowser
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import qc  # noqa: E402
 import studio  # noqa: E402
 
 ROOT = studio.ROOT
@@ -343,6 +344,10 @@ class StudioApp:
     def copy_to_output(self, name):
         """Copy the mp4 and a plain-text title/description file to the output folder, if one is set."""
         if not self.output_dir:
+            return None
+        try:
+            qc.gate(self.folder(name))  # an unchecked or failed video does not leave this computer
+        except ValueError:
             return None
         dest = Path(self.output_dir).expanduser()
         dest.mkdir(parents=True, exist_ok=True)

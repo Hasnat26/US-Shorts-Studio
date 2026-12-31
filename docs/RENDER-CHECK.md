@@ -94,10 +94,13 @@ FACT (slide 83): the workshop's order is name what broke, ask why, change the in
 - **By eye:** every other line of the tables above, per segment:
   `studio.py qc-mark <name> <lines|all> <checks|all> pass|fail "frames seen and what they show"`.
   A recorded FAIL is never cleared by "all pass". Never mark what was not looked at; sound needs ears.
+- **Stays until passed.** A recorded FAIL stays on a re-rendered segment until that check is passed by
+  name. A prop that enters during a line, or is too pale, adds Q1 to Q3 to the checks made by eye.
+  Changed audio reopens A5.
 - **Blocks.** Any FAIL or unchecked item blocks `studio.py approve-video`, `studio.py phone` and the
   upload. `studio.py gate <name>` lists what is open. `approve` (the story, before rendering) is not
   blocked, or a fix could never be rendered.
-- **Before approval.** Watch the whole video once with sound, then
+- **Before approval.** Watch the whole video of the latest run (the report names it) once with sound, then
   `studio.py approve-video <name> --watched`.
 
 ## When to stop and re-plan

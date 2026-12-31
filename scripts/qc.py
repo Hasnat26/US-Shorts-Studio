@@ -34,6 +34,11 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def script_sha(folder):
+    script = Path(folder) / "script.json"
+    return sha(script) if script.is_file() else ""
+
+
 def manual_ids(doc=None):
     text = doc if doc is not None else (ROOT / "docs/RENDER-CHECK.md").read_text(encoding="utf-8")
     return [i for i in re.findall(r"^\| ([IAPQ]\d+) \|", text, re.M) if i not in AUTO]
@@ -133,18 +138,25 @@ def props_of(timeline):
         while now + 1 < len(lines) and f >= lines[now + 1]["from"]:
             now += 1
         for p in lines[now].get("props", []):
-            expected.setdefault(p["src"], [0] * timeline["durationInFrames"])[f] += 1
+            counts = expected.setdefault(p["src"], [0] * timeline["durationInFrames"])
+            coming = "enter" in p and f - lines[now]["from"] < SETTLE  # off screen or in flight: by eye
+            counts[f] = None if coming or counts[f] is None else counts[f] + 1
     return expected
 
 
 def prop_checks(video, timeline, segs):
-    """Q1 size, Q2 one copy, Q3 no teleport, over the whole video, locked parts too."""
-    found, notes = {c: {} for c in AUTO}, []
+    """Q1 size, Q2 one copy, Q3 no teleport, over the whole video, locked parts too. Returns the rows and
+    whether some of it could not be measured and has to be judged by eye as well."""
+    found, notes, by_eye = {c: {} for c in AUTO}, [], False
     for src, expected in props_of(timeline).items():
         colour = check_prop.colour_of(ROOT / "public" / src)
         if colour is None:
             notes.append(f"{src}: too pale to find by colour, check by eye")
+            by_eye = True
             continue
+        if None in expected:
+            notes.append(f"{src}: its entrance is not measured, check by eye")
+            by_eye = True
         for what, frames in check_prop.problems(check_prop.find(video, colour), expected).items():
             check = "Q1" if what.startswith("size") else "Q3" if what == "jumped" else "Q2"
             found[check][f"{src} {what}"] = frames
@@ -154,7 +166,12 @@ def prop_checks(video, timeline, segs):
         evidence = [f"{what}: {len(fr)} frames, {fr[0]} to {fr[-1]}" for what, fr in faults.items()]
         out.append({"check": check, "status": "FAIL" if faults else "PASS", "segments": [s["id"] for s in hit],
                     "evidence": "; ".join(evidence + notes) or "whole video"})
-    return out
+    return out, by_eye
+
+
+def ids_for(report):
+    """The checks this report needs by eye: Q1 to Q3 too when the video could not be measured."""
+    return manual_ids() + (list(AUTO) if report.get("by_eye") else [])
 
 
 def judge(seg, old, frames):
@@ -164,8 +181,9 @@ def judge(seg, old, frames):
     if frames == old["hashes"]:
         return "locked" if not failed(old) else "unchanged", f"{len(frames)} frame hashes identical", old["manual"]
     diff = sum(a != b for a, b in zip(frames, old["hashes"])) + abs(len(frames) - len(old["hashes"]))
-    if failed(old):
-        return "re-rendered", f"had a FAIL; {diff} frames changed", {}
+    if failed(old):  # the FAIL stays until the check is passed by name
+        return "re-rendered", f"had a FAIL; {diff} frames changed", {k: v for k, v in old["manual"].items()
+                                                                    if v["status"] == "FAIL"}
     return "unlocked", f"had no FAIL, but {diff} of {len(frames)} frames changed", {}
 
 
@@ -211,19 +229,24 @@ def build(folder, props_path, runs):
         frames = hashes(fresh)
         seg["status"], seg["why"], seg["manual"] = judge(seg, old, frames)
         kept = files.get((seg["from"], seg["to"]))
-        if kept and old and frames == old["hashes"]:
+        if kept and Path(kept).is_file() and old and frames == old["hashes"]:
             fresh.unlink()
             fresh = Path(kept)
         seg["file"], seg["hashes"] = str(fresh), frames
         if seg["status"] == "unlocked":
             unlocks.append({"run": number, "segment": seg["id"], "why": seg["why"]})
     video = work / "video.mp4"
-    splice([s["file"] for s in segs], ROOT / "public" / timeline["audio"], video, total / fps)
+    narration = ROOT / "public" / timeline["audio"]
+    splice([s["file"] for s in segs], narration, video, total / fps)
+    if before and before.get("audio_sha256") != sha(narration):  # same frames, other sound: listen again
+        for seg in segs:
+            if seg["manual"].get("A5", {}).get("status") == "PASS":
+                seg["manual"] = {k: v for k, v in seg["manual"].items() if k != "A5"}
 
     final = hashes(video)
     cuts = [s["from"] for s in segs[1:]]
     across = steps(video, cuts)
-    auto = prop_checks(video, timeline, segs)
+    auto, by_eye = prop_checks(video, timeline, segs)
     same = [s for s in segs if s["status"] in ("locked", "unchanged")]
     broken = [s["id"] for s in segs if final[s["from"]:s["to"] + 1] != s["hashes"]]
     auto.append({"check": "SPLICE", "status": "FAIL" if broken or len(final) != total else "PASS", "segments": broken,
@@ -231,13 +254,12 @@ def build(folder, props_path, runs):
                              f" to the run before in {len(same)} segments"})
     jumps, seen = [], []
     for c in cuts:
-        was = before["across"].get(str(c)) if before else None
         near = ""
         if before:
             near_new = sum(a != b for a, b in zip(final[c - NEAR:c + NEAR], before["hashes"][c - NEAR:c + NEAR]))
             near = f", {near_new} of {2 * NEAR} frames near it changed"
         # a silent gap with nothing moving: the two sides are nearly the same picture
-        if across[str(c)] > max(3.0, 2 * (was or 0)):
+        if across[str(c)] > 3.0:
             jumps.append(c)
         seen.append(f"cut {c}: step {across[str(c)]}{near}")
     auto.append({"check": "SEAM", "status": "FAIL" if jumps else "PASS",
@@ -246,6 +268,7 @@ def build(folder, props_path, runs):
     for seg in segs:
         seg["auto_fail"] = [a["check"] for a in auto if seg["id"] in a["segments"]]
     report = {"run": number, "video": str(video), "video_sha256": sha(video), "props_sha256": sha(props_path),
+              "script_sha256": script_sha(folder), "audio_sha256": sha(narration), "by_eye": by_eye,
               "frames": total, "segments": segs, "auto": auto, "across": across, "hashes": final,
               "unlocks": (before["unlocks"] if before else []) + unlocks}
     save(folder, report)
@@ -275,7 +298,7 @@ def mark(folder, lines, checks, status, evidence):
     if not record.is_file():
         raise ValueError("No QC report yet: render or run \"studio.py qc <name>\" first.")
     report = read(record)
-    known = manual_ids()
+    known = ids_for(report)
     ids = known if checks == "all" else checks.split(",")
     unknown = [i for i in ids if i not in known]
     if unknown:
@@ -296,7 +319,7 @@ def open_items(report):
              if a["status"] != "PASS"]
     for seg in report["segments"]:
         items += [f"{i} FAIL [{seg['id']}]: {v['evidence']}" for i, v in seg["manual"].items() if v["status"] == "FAIL"]
-        todo = [i for i in manual_ids() if i not in seg["manual"]]
+        todo = [i for i in ids_for(report) if i not in seg["manual"]]
         if todo:
             items.append(f"not checked [{seg['id']}]: {', '.join(todo)}")
     return items
@@ -308,14 +331,14 @@ def save(folder, report):
     write(qc / "report.json", report)
     items = open_items(report)
     rows = [f"| {a['check']} | {a['status']} | {', '.join(a['segments']) or '-'} | {a['evidence']} |" for a in report["auto"]]
-    for i in manual_ids():
+    for i in ids_for(report):
         got = [(s["id"], s["manual"].get(i)) for s in report["segments"]]
         bad = [(n, v) for n, v in got if v and v["status"] == "FAIL"]
         todo = [n for n, v in got if not v]
         status = "FAIL" if bad else "TODO" if todo else "PASS"
         where = ", ".join(n for n, _ in bad) if bad else ", ".join(todo) or "-"
         notes = "; ".join(dict.fromkeys(v["evidence"] for _, v in (bad or got) if v)) or "-"
-        rows.append(f"| {i} | {status} | {where} | {notes} |")
+        rows.append(f"| {i}{' (by eye)' if i in AUTO else ''} | {status} | {where} | {notes} |")
     text = [f"# QC run {report['run']}: {'FAIL' if items else 'PASS'}", "", f"Video: {report['video']}", "",
             "| Segment | Frames | Status | Why |", "|---|---|---|---|"]
     text += [f"| {s['id']} | {s['from']}-{s['to']} | {s['status']} | {s['why']} |" for s in report["segments"]]
@@ -336,6 +359,8 @@ def gate(folder):
         raise ValueError("The video is not the one that was checked: run QC again.")
     if props.is_file() and sha(props) != report["props_sha256"]:
         raise ValueError("The episode changed after the last QC run: run \"studio.py qc <name>\" again.")
+    if report.get("script_sha256", "") != script_sha(folder):
+        raise ValueError("The script changed after the last QC run: approve it, then run \"studio.py qc <name>\".")
     items = open_items(report)
     if items:
         raise ValueError("QC gate: FAIL\n  " + "\n  ".join(items))

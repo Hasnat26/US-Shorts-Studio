@@ -20,16 +20,19 @@ JUMP = 0.5  # a move of more than half the object in one frame is a teleport, no
 
 def problems(frames, expected=None):
     """frames = one list of copies (size, x, y) per video frame; expected = how many the story puts in
-    each frame (default 1) -> {problem: [frame numbers]}."""
+    each frame (default 1; None = the object is still coming in, so the frame is left to the eye)
+    -> {problem: [frame numbers]}."""
     expected = expected or [1] * len(frames)
     singles = sorted(f[0][0] for f in frames if len(f) == 1)
     usual = singles[len(singles) // 2] if singles else 0
     pairs = list(zip(frames, expected))
-    found = {"no copy": [i for i, (f, n) in enumerate(pairs) if len(f) < n],
-             "too many copies": [i for i, (f, n) in enumerate(pairs) if len(f) > n],
+    found = {"no copy": [i for i, (f, n) in enumerate(pairs) if n is not None and len(f) < n],
+             "too many copies": [i for i, (f, n) in enumerate(pairs) if n is not None and len(f) > n],
              f"size more than {TOLERANCE:.0%} off the usual {usual} px (half size)":
-                 [i for i, f in enumerate(frames) if len(f) == 1 and abs(f[0][0] - usual) > TOLERANCE * usual],
-             "jumped": [i for i in range(1, len(frames)) if len(frames[i - 1]) == len(frames[i]) == 1
+                 [i for i, (f, n) in enumerate(pairs)
+                  if n is not None and len(f) == 1 and abs(f[0][0] - usual) > TOLERANCE * usual],
+             "jumped": [i for i in range(1, len(frames)) if None not in (expected[i - 1], expected[i])
+                        and len(frames[i - 1]) == len(frames[i]) == 1
                         and math.dist(frames[i - 1][0][1:], frames[i][0][1:]) > JUMP * usual]}
     return {k: v for k, v in found.items() if v}
 

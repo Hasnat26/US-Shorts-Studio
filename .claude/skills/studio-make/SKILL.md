@@ -56,6 +56,8 @@ that none of those faults can happen. When the owner's review finds a new fault,
 
 1. `studio.py approve <name>`, then `studio.py render <name>`. The video is `out\studio-<name>.mp4`, and
    the render is QC run 1 (`qc\report.md` in the episode folder; read "The QC gate" in RENDER-CHECK).
+   After a re-run the video to check and watch is the one `studio.py qc` prints (`out\qc\...\video.mp4`),
+   not `out\studio-<name>.mp4`, which stays the first render.
 2. Pull frames from the start, middle and end, taking the times from the episode's `timeline.json`
    (`from` / `fps`), and **look at them**: characters, props, captions, spelling, framing.
    - Short: `PY scripts/check_frames.py out/studio-<name>.mp4 out/check/<name> <sec> <sec> <sec>`
@@ -78,7 +80,7 @@ that none of those faults can happen. When the owner's review finds a new fault,
    (`--options 3` if the owner wants a choice). Open it and look at it.
 3. Show the thumbnail, title, description, tags, and the full paths of the video, the thumbnail and
    `metadata.json`.
-4. Open the finished video for the owner (`Invoke-Item out\studio-<name>.mp4`) and ask them to watch the
+4. Open the video of the latest QC run for the owner (`Invoke-Item <path from the report>`) and ask them to watch the
    **whole** MP4: voice, captions, spelling, framing, lesson. Your frame check does not replace this.
 5. **STOP (approval B).** It counts only after the owner confirms they watched the whole video. Then record
    their sound verdicts with `qc-mark` and run `studio.py approve-video <name> --watched`. A plain
