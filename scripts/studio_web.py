@@ -345,14 +345,14 @@ class StudioApp:
         """Copy the mp4 and a plain-text title/description file to the output folder, if one is set."""
         if not self.output_dir:
             return None
-        try:
-            qc.gate(self.folder(name))  # an unchecked or failed video does not leave this computer
+        folder = self.folder(name)
+        try:  # an unchecked, failed or stale file does not leave this computer
+            qc.check_file(self.video_path(name), folder.parent)
         except ValueError:
             return None
         dest = Path(self.output_dir).expanduser()
         dest.mkdir(parents=True, exist_ok=True)
         video = self.video_path(name)
-        folder = self.folder(name)
         meta = studio.read_json(folder / "metadata.json")
         shutil.copyfile(video, dest / video.name)
         text = meta.get("title", "") + "\n\n" + meta.get("description", "") + "\n"

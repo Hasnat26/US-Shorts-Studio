@@ -64,8 +64,9 @@ that none of those faults can happen. When the owner's review finds a new fault,
    - 16:9: `ffmpeg -ss <sec> -i out\studio-<name>.mp4 -frames:v 1 out\check\<name>\t<sec>.png`
      (`check_frames.py` marks Shorts zones, which are wrong for 16:9)
    Go through `docs/RENDER-CHECK.md` (18 symptoms and the Q table) and note each one you find by number and time.
-3. Record what you looked at with `studio.py qc-mark`, PASS or FAIL with the frames. Never mark a check
-   you did not make; leave sound checks to the owner and say they are open.
+3. Record what you looked at with `studio.py qc-mark <name> <line> <check> pass|fail --frames ... --note ...`,
+   one line and one check at a time. Never mark a check you did not make, and never write a loop that marks
+   many with the same note; leave sound checks to the owner and say they are open.
 4. Anything FAIL: stop and tell, with the symptom numbers. Fix only those, one change per render (approve
    again if the script or shot list changed), then `studio.py qc <name>`. Check again the failed items and
    every segment the report shows as re-rendered or unlocked.
@@ -95,8 +96,9 @@ Use the `claude-in-chrome` skill. The owner's Chrome is already signed in.
    open on a personal channel: switch and check again. Cannot confirm it: stop.
 2. Look in **Content**, under both Videos and Shorts, drafts included, for the same title or video. Found
    one: stop and tell.
-3. Run `studio.py gate <name>`: it must say PASS and prints the checked video. Open **Create > Upload
-   videos**, ask the owner to drag in that file (full path), and wait for them to say it is in. No 9.5 MB copy (skip
+3. Run `python scripts/upload_precheck.py <file>` on the exact file to be uploaded (the video that
+   `studio.py gate <name>` prints). Only if it says **OK to upload**: open **Create > Upload videos**, ask the
+   owner to drag in that file (full path), and wait for them to say it is in. Otherwise stop and tell. No 9.5 MB copy (skip
    PIPELINE stage 5), and do not attach the video yourself.
 4. Fill title and description exactly as approved. Audience: **Yes, it's made for kids**. Add the tags
    under **Show more**. Set the thumbnail file. If Studio or the upload tool will not take the

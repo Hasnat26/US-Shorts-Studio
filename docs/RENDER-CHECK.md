@@ -62,7 +62,8 @@ line here, in the same session.
 | Q9 | Everyone stays in frame while the camera moves | a character or prop cut at an edge or pushed into a covered zone during a push-in |
 
 `scripts/check_prop.py VIDEO.mp4 PROP.png` finds the object by colour: it suits a strongly coloured prop, and
-a copy more than half hidden reads as a wrong size, so look at the frames it names.
+a copy that is off size because something covers it is reported
+under Q3 as jump / hidden behind a character, so look at the frames it names.
 
 ## When something is wrong: four steps
 
@@ -91,14 +92,16 @@ FACT (slide 83): the workshop's order is name what broke, ask why, change the in
 - **Automatic, whole video, every run:** Q1 size, Q2 one copy, Q3 no teleport (a move of more than half
   the prop in one frame), the splice proof and the picture step at every cut. A prop too pale to find by
   colour is named in the evidence: check it by eye.
-- **By eye:** every other line of the tables above, per segment:
-  `studio.py qc-mark <name> <lines|all> <checks|all> pass|fail "frames seen and what they show"`.
-  A recorded FAIL is never cleared by "all pass". Never mark what was not looked at; sound needs ears.
-- **Stays until passed.** A recorded FAIL stays on a re-rendered segment until that check is passed by
-  name. A prop that enters during a line, or is too pale, adds Q1 to Q3 to the checks made by eye.
+- **By eye:** every other line of the tables above, per segment, **one line and one check at a time**:
+  `studio.py qc-mark <name> <line> <check> pass|fail --frames 431,450-460 --note "what they show"`.
+  There is no "all". A PASS without frame numbers inside that segment and a note is refused. Never mark
+  what was not looked at; a sound check needs ears or a measurement that settles it.
+- **Stays until passed.** A recorded FAIL stays on a re-rendered segment until that check is passed
+  again. A prop that enters during a line, or is too pale, adds Q1 to Q3 to the checks made by eye.
   Changed audio reopens A5.
 - **Blocks.** Any FAIL or unchecked item blocks `studio.py approve-video`, `studio.py phone` and the
-  upload. `studio.py gate <name>` lists what is open. `approve` (the story, before rendering) is not
+  upload. Before any upload, the browser one included, run `python scripts/upload_precheck.py <file>` on
+  the exact file: a report must name its hash, with every check PASS and the owner's approval. `studio.py gate <name>` lists what is open. `approve` (the story, before rendering) is not
   blocked, or a fix could never be rendered.
 - **Before approval.** Watch the whole video of the latest run (the report names it) once with sound, then
   `studio.py approve-video <name> --watched`.

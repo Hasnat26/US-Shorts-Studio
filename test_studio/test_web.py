@@ -49,7 +49,7 @@ class Base(unittest.TestCase):
             self.addCleanup(p.stop)
         self.drive = self.tmp / "drive"
         self.planner = mock.Mock(return_value=json.loads(json.dumps(DRAFT)))
-        gate = mock.patch.object(web.qc, "gate")  # the fake renderer writes no QC report
+        gate = mock.patch.object(web.qc, "check_file")  # the fake renderer writes no QC report
         self.gate = gate.start()
         self.addCleanup(gate.stop)
         self.app = web.StudioApp(self.cfg_path, str(self.drive), render_runner=self.fake_render,
