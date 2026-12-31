@@ -93,7 +93,7 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
   return <AbsoluteFill style={{backgroundColor: '#F7F1E1'}}>
     <AbsoluteFill style={moves ? {transformOrigin: '0 0', transform: moves} : undefined}>
       <Backdrop scenes={scenes} frame={frame} motion={backgroundMotion} layout={layout} />
-      <Lit light={sceneLight(scenes, frame)} id="actor-light">
+      <Lit matrix={sceneLight(scenes, frame)} id="actor-light">
         {shadows}
         {actors}
       </Lit>
