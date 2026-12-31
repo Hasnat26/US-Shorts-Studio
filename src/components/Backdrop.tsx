@@ -1,6 +1,8 @@
 import React from 'react';
 import {AbsoluteFill, Img, staticFile} from 'remotion';
 import {drift, layoutOf, propShadow, rainDrop, type Layout} from '../lib/layout';
+import {css, fadeLight, lightOf, NIGHT, TINTS, type Light} from '../lib/light';
+import {Lit} from './Lit';
 import {Shadow} from './Shadow';
 
 /** A thing the story names, standing or floating in front of the painting. */
@@ -79,8 +81,6 @@ const Painting: React.FC<{src: string; local: number; index: number; motion: boo
 	);
 };
 
-const TINTS: Record<string, string> = {cloudy: 'rgba(120,135,160,0.30)', rain: 'rgba(95,115,150,0.38)', storm: 'rgba(70,80,125,0.50)'};
-
 /**
  * A painting's weather and time, graded in code so no new art is needed. Kept gentle for ages 3 to 6:
  * soft rain, and one slow, faint glow of lightning every 4 seconds, never a hard flash.
@@ -90,8 +90,8 @@ const Weather: React.FC<{weather?: string; time?: string; frame: number; layout:
 	const flash = weather === 'storm' ? Math.max(0, 1 - Math.abs((frame % 120) - 40) / 12) * 0.28 : 0;
 	return (
 		<AbsoluteFill>
-			{time === 'night' ? fill('rgb(70,90,160)', {mixBlendMode: 'multiply', opacity: 0.85}) : null}
-			{weather && TINTS[weather] ? fill(TINTS[weather], {mixBlendMode: 'multiply'}) : null}
+			{time === 'night' ? fill(`rgb(${NIGHT.rgb.join(',')})`, {mixBlendMode: 'multiply', opacity: NIGHT.a}) : null}
+			{weather && TINTS[weather] ? fill(css(TINTS[weather]), {mixBlendMode: 'multiply'}) : null}
 			{weather === 'rain' || weather === 'storm' ? (
 				<svg width="100%" height="100%" viewBox={`0 0 ${layout.width} ${layout.height}`}>
 					{Array.from({length: 150}, (_, i) => {
@@ -105,12 +105,8 @@ const Weather: React.FC<{weather?: string; time?: string; frame: number; layout:
 	);
 };
 
-/**
- * The background of a Story: the current place, cutting to the next as its line starts. (A crossfade
- * showed both paintings at once.) Weather that changes over the same painting fades in. Clean images
- * only: no blur or watercolour filter.
- */
-export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion?: boolean; layout?: Layout}> = ({scenes, frame, motion = true, layout = layoutOf()}) => {
+/** The scene showing at a frame, the one before it on the same painting, and how far the new weather has faded in. */
+const sceneAt = (scenes: readonly Scene[], frame: number) => {
 	let i = 0;
 	while (i + 1 < scenes.length && frame >= scenes[i + 1].from) i++;
 	// the painting's drift restarts only when the painting changes
@@ -119,6 +115,22 @@ export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion
 	const scene = scenes[i];
 	const before = i > first ? scenes[i - 1] : undefined;
 	const fade = before && (before.weather !== scene.weather || before.time !== scene.time) ? Math.min(1, (frame - scene.from) / 20) : 1;
+	return {first, scene, before, fade};
+};
+
+/** The light on characters and props at a frame, or null by day (see lightOf). */
+export const sceneLight = (scenes: readonly Scene[], frame: number): Light | null => {
+	const {scene, before, fade} = sceneAt(scenes, frame);
+	return fadeLight(before ? lightOf(before.weather, before.time) : null, lightOf(scene.weather, scene.time), fade);
+};
+
+/**
+ * The background of a Story: the current place, cutting to the next as its line starts. (A crossfade
+ * showed both paintings at once.) Weather that changes over the same painting fades in. Clean images
+ * only: no blur or watercolour filter.
+ */
+export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion?: boolean; layout?: Layout}> = ({scenes, frame, motion = true, layout = layoutOf()}) => {
+	const {first, scene, before, fade} = sceneAt(scenes, frame);
 	return (
 		<AbsoluteFill>
 			<Painting src={scene.bg} local={frame - scenes[first].from} index={first} motion={motion} layout={layout} />
@@ -126,6 +138,7 @@ export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion
 			<AbsoluteFill style={{opacity: fade}}>
 				<Weather weather={scene.weather} time={scene.time} frame={frame} layout={layout} />
 			</AbsoluteFill>
+			<Lit light={sceneLight(scenes, frame)} id="prop-light">
 			{(scene.props ?? []).map((p) => {
 				const at = propAt(p, frame - scene.from, frame, layout);
 				const shade = propShadow(p, at, p.bottom);
@@ -145,6 +158,7 @@ export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion
 					</React.Fragment>
 				);
 			})}
+			</Lit>
 		</AbsoluteFill>
 	);
 };

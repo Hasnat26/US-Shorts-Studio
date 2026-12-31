@@ -1,6 +1,7 @@
 import React from 'react';
 import {AbsoluteFill, Audio, staticFile, useCurrentFrame} from 'remotion';
-import {Backdrop, scenesOf} from '../components/Backdrop';
+import {Backdrop, sceneLight, scenesOf} from '../components/Backdrop';
+import {Lit} from '../components/Lit';
 import {captionBox, Captions} from '../components/Caption';
 import {captionParts} from '../lib/readAlong';
 import {PosePuppet} from '../components/PosePuppet';
@@ -87,12 +88,15 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
   const size = {w: layout.width, h: layout.height};
   const keys = lineCamera(timeline.lines, who => (cast[who] ? facePoint(cast[who]).x : undefined), layout);
   const cam = camera ? cameraAt(frame, keys, size, {x: 0, y: 0}, size) : null;
+  const scenes = scenesOf(timeline.lines, background);
   const moves = [jolt ? `translate(${jolt}px, ${jolt * 0.6}px)` : '', cam ? cam.transform : ''].join(' ').trim();
   return <AbsoluteFill style={{backgroundColor: '#F7F1E1'}}>
     <AbsoluteFill style={moves ? {transformOrigin: '0 0', transform: moves} : undefined}>
-      <Backdrop scenes={scenesOf(timeline.lines, background)} frame={frame} motion={backgroundMotion} layout={layout} />
-      {shadows}
-      {actors}
+      <Backdrop scenes={scenes} frame={frame} motion={backgroundMotion} layout={layout} />
+      <Lit light={sceneLight(scenes, frame)} id="actor-light">
+        {shadows}
+        {actors}
+      </Lit>
     </AbsoluteFill>
     <Captions lines={captions} layout={layout} />
     {timeline.audio ? <Audio src={staticFile(timeline.audio)} /> : null}
