@@ -408,3 +408,10 @@ test('a held object is held only while its holding pose is on screen', () => {
 	assert.deepEqual(at(35, false), ['red ball']); // keeps the pose while listening
 	assert.deepEqual(at(5, false), []);
 });
+
+test('a listener pose holds from the first frame, through the pause, until a line without one', () => {
+	const rig = {kind: 'poses', default_pose: 'standing', poses: {standing: {}, holding: {holds: 'red ball'}}};
+	const said = [{speaker: 'b', from: 4, to: 20, rest: {a: 'holding'}}, {speaker: 'a', from: 30, to: 40, pose: 'waving'}];
+	const at = (f: number) => heldAt(said, f, {a: {rig, idle_default: true}}, ['a']);
+	assert.deepEqual([at(0), at(10), at(25), at(30), at(45)], [['red ball'], ['red ball'], ['red ball'], [], []]);
+});

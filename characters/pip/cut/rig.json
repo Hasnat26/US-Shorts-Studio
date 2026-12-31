@@ -173,6 +173,32 @@
         1.9
       ],
       "holds": "red ball"
+    },
+    "sad-holding-red-ball": {
+      "file": "sad-holding-red-ball.png",
+      "w": 476,
+      "h": 710,
+      "body": [
+        12,
+        698
+      ],
+      "face": [
+        206.5,
+        240.5,
+        1.061
+      ],
+      "rot": -0.0,
+      "eyes_offset": [
+        -2.5,
+        -0.1
+      ],
+      "mouth": "sad",
+      "mouth_offset": [
+        0.0,
+        -12.0
+      ],
+      "manual": true,
+      "holds": "red ball"
     }
   },
   "mouths": {

@@ -327,6 +327,21 @@ class HoldingPoseTests(unittest.TestCase):
         self.assertEqual(story.held_by_line(data, self.cast()), {"a": {"red ball"}, "b": set()})
         self.assertEqual(story.held_by_line(data, self.cast(idle=False)), {"a": {"red ball"}, "b": {"red ball"}})
 
+    def test_a_listener_can_keep_holding(self):
+        data = self.data("holding")
+        data["shows"]["b"] = shot(objects=["red ball"], rest={"pip": "holding"})
+        self.assertEqual(story.held_by_line(data, self.cast())["b"], {"red ball"})
+
+    def test_rest_and_from_are_checked_and_reach_the_timeline(self):
+        lines = draft(("Bye.", shot(objects=["red ball"], rest={"ducky": "waving"}, **{"from": {"red ball": [1, 2]}})))
+        self.assertEqual(story.shows_errors(lines, CAST, LIB), [])
+        line = story.add_shots({"lines": [{"id": "l0"}]}, lines["shows"], CAST, LIB,
+                               {"riverbank": "bg/r.png", "red-ball": "props/b.png"})["lines"][0]
+        self.assertEqual((line["rest"], line["props"][0]["from"]), ({"ducky": "waving"}, {"cx": 1, "bottom": 2}))
+        bad = draft(("Bye.", shot(objects=["red ball"], rest={"nobody": "x"}, **{"from": {"red ball": [1]}})))
+        self.assertEqual(len(story.shows_errors(bad, CAST, LIB)), 2)
+        self.assertTrue(studio.rest_errors(lines, {"ducky": ["standing"]}))
+
     def test_a_held_object_counts_as_shown(self):
         no_art = {**LIB, "props": []}  # such as a 16x9 frame the prop has no place in
         cast = self.cast(idle=False)
