@@ -166,7 +166,7 @@ def judge(seg, old, frames):
     diff = sum(a != b for a, b in zip(frames, old["hashes"])) + abs(len(frames) - len(old["hashes"]))
     if failed(old):
         return "re-rendered", f"had a FAIL; {diff} frames changed", {}
-    return "unlocked", f"had passed, but {diff} of {len(frames)} frames changed", {}
+    return "unlocked", f"had no FAIL, but {diff} of {len(frames)} frames changed", {}
 
 
 def known(seg, before):

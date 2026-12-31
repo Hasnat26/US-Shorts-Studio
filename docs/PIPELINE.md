@@ -25,7 +25,9 @@ Labels used below:
 | 7 | Back up | Google Drive (private) | none |
 
 Every render is checked against [RENDER-CHECK.md](RENDER-CHECK.md), including its
-[Learned from our renders](RENDER-CHECK.md#learned-from-our-renders) table.
+[Learned from our renders](RENDER-CHECK.md#learned-from-our-renders) table. The
+[QC gate](RENDER-CHECK.md#the-qc-gate) blocks approval, the phone copy and the upload until every check
+passes; `studio.py phone <name>` makes the copy under 9.5 MB.
 
 ## 1. Start the studio
 
