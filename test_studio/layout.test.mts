@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {colorMatrix, fadeFlash, fadeLight, flashAt, lightOf} from '../src/lib/light.ts';
 import {captionParts} from '../src/lib/readAlong.ts';
 import {drift, layoutOf, lineCamera, onScreen, rainDrop} from '../src/lib/layout.ts';
-import {framePlace, groundOf, HOP, hopAt, idleMotion, flippedAt, mirrorX, heldAt, moveAt, nodAt, posePlace, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
+import {framePlace, groundOf, HOP, hopAt, idleMotion, flippedAt, mirrorX, heldAt, moveAt, nodAt, posePlace, poseShown, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
 
 const lines = [{from: 30, speaker: 'a'}, {from: 60, speaker: 'b'}, {from: 90, speaker: 'c'}];
 const faces: Record<string, number> = {a: 100, b: 1850, c: 960};
@@ -414,4 +414,14 @@ test('a listener pose holds from the first frame, through the pause, until a lin
 	const said = [{speaker: 'b', from: 4, to: 20, rest: {a: 'holding'}}, {speaker: 'a', from: 30, to: 40, pose: 'waving'}];
 	const at = (f: number) => heldAt(said, f, {a: {rig, idle_default: true}}, ['a']);
 	assert.deepEqual([at(0), at(10), at(25), at(30), at(45)], [['red ball'], ['red ball'], ['red ball'], [], []]);
+});
+
+test('a catcher takes the holding pose only when the thrown prop lands', () => {
+	const rig = {kind: 'poses', default_pose: 'flying', poses: {flying: {}, holding: {holds: 'ball'}}};
+	const said = [{speaker: 'b', from: 100, to: 130, rest: {a: 'holding'}, props: [{objects: ['ball'], from: {cx: 0, bottom: 0}}]}];
+	const at = (f: number) => heldAt(said, f, {a: {rig, idle_default: true}}, ['a']);
+	assert.deepEqual([at(100), at(123), at(124), at(140)], [[], [], ['ball'], ['ball']]);
+	const reaching = {...rig, poses: {...rig.poses, holding: {holds: 'ball', catch: 'reach'}, reach: {}}};
+	const shown = (f: number) => poseShown(said, 'a', f, reaching as unknown as PoseRig, true).pose;
+	assert.deepEqual([shown(110), shown(124)], ['reach', 'holding']);
 });

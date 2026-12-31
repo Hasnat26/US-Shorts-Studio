@@ -1,5 +1,6 @@
 import React from 'react';
 import {AbsoluteFill, Img, staticFile} from 'remotion';
+import {TOSS} from '../lib/poseRig';
 import {drift, layoutOf, propShadow, rainDrop, type Layout} from '../lib/layout';
 import {colorMatrix, css, fadeFlash, fadeLight, FLASH_RGB, flashAt, lightOf, NIGHT, TINTS} from '../lib/light';
 import {Lit} from './Lit';
@@ -18,7 +19,6 @@ export type Prop = {
 
 const GLIDE = 45; // frames in the air (1.5 s)
 const HOP = 12;
-const TOSS = 24; // frames of a hand-over (0.8 s)
 
 /** Where a prop is `local` frames into its scene. A glide slows as it lands, then gives a tiny hop. */
 const propAt = (p: Prop, local: number, frame: number, L: Layout) => {

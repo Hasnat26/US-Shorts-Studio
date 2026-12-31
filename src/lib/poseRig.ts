@@ -18,6 +18,8 @@ export type PoseEntry = {
 	readonly lift?: number;
 	/** the library object painted into this pose's paw; its own prop is hidden while the pose shows */
 	readonly holds?: string;
+	/** pose shown while the thrown prop this one holds is still coming, such as a raised wing */
+	readonly catch?: string;
 	/** the row just under the soles and the columns the feet span, read from the PNG by face_rig.load_rig */
 	readonly feet?: number;
 	readonly foot?: readonly [number, number];
@@ -158,7 +160,12 @@ export const framePlace = (rig: PoseRig, pose: string, frame: string, cx: number
 
 export type PoseLine = {readonly speaker: string; readonly from: number; readonly to: number; readonly pose?: string;
 	/** pose a character shows on this line (and the pause after it) while another speaks */
-	readonly rest?: Readonly<Record<string, string>>};
+	readonly rest?: Readonly<Record<string, string>>;
+	/** the line's props; one with `from` is thrown as the line starts */
+	readonly props?: readonly {readonly objects?: readonly string[]; readonly from?: object}[]};
+
+/** frames a thrown prop is in the air (0.8 s) */
+export const TOSS = 24;
 
 /** The pose a character holds at frame f: the pose of its latest started line (or the default), and when it began. */
 export const poseAt = (lines: readonly PoseLine[], who: string, f: number, fallback: string) => {
@@ -212,8 +219,13 @@ type NodLine = PoseLine & {readonly on?: readonly string[]; readonly listen?: st
 export const poseShown = (lines: readonly PoseLine[], who: string, f: number, rig: PoseRig, idleDefault?: boolean) => {
 	if (lines.some((l) => l.speaker === who && f >= l.from && f < l.to)) return poseAt(lines, who, f, rig.default_pose);
 	// before the first line, its listener pose already shows
-	const rest = ([...lines].reverse().find((l) => l.from <= f) ?? lines[0])?.rest?.[who];
-	if (rest) return {pose: rest, since: -1};
+	const line = [...lines].reverse().find((l) => l.from <= f) ?? lines[0];
+	const rest = line?.rest?.[who];
+	// a catcher takes the holding pose only when the thrown prop arrives
+	const holds = rest ? rig.poses[rest]?.holds : undefined;
+	const coming = !!holds && f < line.from + TOSS && !!line.props?.some((p) => p.from && p.objects?.includes(holds as string));
+	const reach = coming ? rig.poses[rest as string].catch : rest;
+	if (reach) return {pose: reach, since: -1};
 	return idleDefault ? {pose: rig.default_pose, since: -1} : poseAt(lines, who, f, rig.default_pose);
 };
 
