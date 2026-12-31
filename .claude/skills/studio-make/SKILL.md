@@ -54,15 +54,22 @@ that none of those faults can happen. When the owner's review finds a new fault,
 
 ## 2. Approve, render, check
 
-1. `studio.py approve <name>`, then `studio.py render <name>`. The video is `out\studio-<name>.mp4`.
+1. `studio.py approve <name>`, then `studio.py render <name>`. The video is `out\studio-<name>.mp4`, and
+   the render is QC run 1 (`qc\report.md` in the episode folder; read "The QC gate" in RENDER-CHECK).
+   After a re-run the video to check and watch is the one `studio.py qc` prints (`out\qc\...\video.mp4`),
+   not `out\studio-<name>.mp4`, which stays the first render.
 2. Pull frames from the start, middle and end, taking the times from the episode's `timeline.json`
    (`from` / `fps`), and **look at them**: characters, props, captions, spelling, framing.
    - Short: `PY scripts/check_frames.py out/studio-<name>.mp4 out/check/<name> <sec> <sec> <sec>`
    - 16:9: `ffmpeg -ss <sec> -i out\studio-<name>.mp4 -frames:v 1 out\check\<name>\t<sec>.png`
      (`check_frames.py` marks Shorts zones, which are wrong for 16:9)
    Go through `docs/RENDER-CHECK.md` (18 symptoms and the Q table) and note each one you find by number and time.
-3. Anything wrong: stop and tell, with the symptom numbers. A fix is one change per render, under a new
-   episode name.
+3. Record what you looked at with `studio.py qc-mark`, PASS or FAIL with the frames. Never mark a check
+   you did not make; leave sound checks to the owner and say they are open.
+4. Anything FAIL: stop and tell, with the symptom numbers. Fix only those, one change per render (approve
+   again if the script or shot list changed), then `studio.py qc <name>`. Check again the failed items and
+   every segment the report shows as re-rendered or unlocked.
+5. No phone copy (`studio.py phone <name>`), approval or upload while `studio.py gate <name>` lists anything.
 
 ## 3. Thumbnail, title, description, tags
 
@@ -73,9 +80,10 @@ that none of those faults can happen. When the owner's review finds a new fault,
    (`--options 3` if the owner wants a choice). Open it and look at it.
 3. Show the thumbnail, title, description, tags, and the full paths of the video, the thumbnail and
    `metadata.json`.
-4. Open the finished video for the owner (`Invoke-Item out\studio-<name>.mp4`) and ask them to watch the
+4. Open the video of the latest QC run for the owner (`Invoke-Item <path from the report>`) and ask them to watch the
    **whole** MP4: voice, captions, spelling, framing, lesson. Your frame check does not replace this.
-5. **STOP (approval B).** It counts only after the owner confirms they watched the whole video. A plain
+5. **STOP (approval B).** It counts only after the owner confirms they watched the whole video. Then record
+   their sound verdicts with `qc-mark` and run `studio.py approve-video <name> --watched`. A plain
    "yes" or "upload it" without that: ask whether they watched it, and wait. A new render needs a new
    watch.
 
@@ -87,8 +95,8 @@ Use the `claude-in-chrome` skill. The owner's Chrome is already signed in.
    open on a personal channel: switch and check again. Cannot confirm it: stop.
 2. Look in **Content**, under both Videos and Shorts, drafts included, for the same title or video. Found
    one: stop and tell.
-3. Open **Create > Upload videos**. Ask the owner to drag in the original
-   `out\studio-<name>.mp4` (full path), and wait for them to say it is in. No 9.5 MB copy (skip
+3. Run `studio.py gate <name>`: it must say PASS and prints the checked video. Open **Create > Upload
+   videos**, ask the owner to drag in that file (full path), and wait for them to say it is in. No 9.5 MB copy (skip
    PIPELINE stage 5), and do not attach the video yourself.
 4. Fill title and description exactly as approved. Audience: **Yes, it's made for kids**. Add the tags
    under **Show more**. Set the thumbnail file. If Studio or the upload tool will not take the

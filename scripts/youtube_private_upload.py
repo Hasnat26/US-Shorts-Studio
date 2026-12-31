@@ -17,11 +17,11 @@ def main():
     args = parser.parse_args()
     if not args.confirm_upload:
         parser.error("Review the video and metadata first, then pass --confirm-upload.")
+    import qc
     from studio import safe_slug, read_json, EPISODES, CONFIG, load_config, load_profile, metadata_errors
     try:
         slug = safe_slug(args.name)
         folder = EPISODES / slug
-        video = ROOT / "out" / (slug + ".mp4")
         meta = read_json(folder / "metadata.json")
         problems = metadata_errors(meta)
         if problems:
@@ -30,8 +30,7 @@ def main():
         channel_id = read_json(CONFIG)["youtube"]["channel_id"]
         if not isinstance(channel_id, str) or not channel_id.startswith("UC") or len(channel_id) != 24:
             raise ValueError("Set the intended YouTube channel ID in studio.local.json.")
-        if not video.is_file():
-            raise ValueError("Render and review the MP4 first.")
+        video = qc.approved_video(folder)  # the QC gate passed and the owner approved this very file
         receipt = folder / "upload-receipt.json"
         if receipt.exists():
             raise ValueError("This episode already has an upload receipt.")

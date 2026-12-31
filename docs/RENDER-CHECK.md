@@ -72,8 +72,36 @@ FACT (slide 83): the workshop's order is name what broke, ask why, change the in
 2. **Ask why.** Find the cause in the input: the line, the shot list, the pose named, the library entry,
    `rig.json`, or the art file. Say it as a guess until the next render confirms it.
 3. **Change the input**, never the output: fix the draft, the library or the rig, not the MP4.
-4. **One change per render.** Render again under a new episode name (render never overwrites) and
-   check the same frames. Two changes at once hide which one worked.
+4. **One change per render.** Run `studio.py qc <name>` (below) and check the same frames. Two changes at
+   once hide which one worked.
+
+## The QC gate
+
+`studio.py render` makes QC run 1. After a fix, `studio.py qc <name>` makes the next run. The report is
+`qc/report.md` in the episode folder, with PASS or FAIL per check and the evidence.
+
+- **Segments.** The video is rendered in frame ranges of the same composition, cut only in the silence
+  between lines and only where no prop moves or changes hands. Lines tied that way open or stay locked
+  together. A re-run may join segments but never splits one.
+- **Locked.** A segment whose frames come out identical keeps its old file and its manual verdicts. The
+  video is spliced without re-encoding, and the frame hashes prove it. The narration is muxed once over
+  the whole video. Each line's voice clip is kept, so unchanged words keep their timing.
+- **Forced unlock.** Every segment is rendered again to see whether the fix reached it. A segment with no
+  FAIL that changed is unlocked, checked again by eye, and listed in the report with the reason.
+- **Automatic, whole video, every run:** Q1 size, Q2 one copy, Q3 no teleport (a move of more than half
+  the prop in one frame), the splice proof and the picture step at every cut. A prop too pale to find by
+  colour is named in the evidence: check it by eye.
+- **By eye:** every other line of the tables above, per segment:
+  `studio.py qc-mark <name> <lines|all> <checks|all> pass|fail "frames seen and what they show"`.
+  A recorded FAIL is never cleared by "all pass". Never mark what was not looked at; sound needs ears.
+- **Stays until passed.** A recorded FAIL stays on a re-rendered segment until that check is passed by
+  name. A prop that enters during a line, or is too pale, adds Q1 to Q3 to the checks made by eye.
+  Changed audio reopens A5.
+- **Blocks.** Any FAIL or unchecked item blocks `studio.py approve-video`, `studio.py phone` and the
+  upload. `studio.py gate <name>` lists what is open. `approve` (the story, before rendering) is not
+  blocked, or a fix could never be rendered.
+- **Before approval.** Watch the whole video of the latest run (the report names it) once with sound, then
+  `studio.py approve-video <name> --watched`.
 
 ## When to stop and re-plan
 

@@ -48,7 +48,16 @@ OUTDOOR_BEDS = ({"flower", "bed"}, {"garden", "bed"}, {"river", "bed"})
 def load_library(root=None):
     path = (root or ROOT) / LIBRARY
     lib = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    return {"backgrounds": lib.get("backgrounds", []), "props": lib.get("props", [])}
+    return {"backgrounds": lib.get("backgrounds", []), "props": one_size(lib.get("props", []))}
+
+
+def one_size(props):
+    """A picture's size is written once: a second place for the same picture leaves "width" out."""
+    widths = {}
+    for p in props:
+        if "width" in p and widths.setdefault(p["file"], p["width"]) != p["width"]:
+            raise ValueError(f"{p['name']}: {p['file']} already has width {widths[p['file']]}; write it once.")
+    return [p if "width" in p else {**p, "width": widths[p["file"]]} for p in props]
 
 
 def for_frame(library, frame):
