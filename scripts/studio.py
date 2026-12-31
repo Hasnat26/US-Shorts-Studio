@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import face_rig  # noqa: E402  (validation and lip-sync helpers; image libraries load only when needed)
 import keyword_bank
+import qc
 import sound
 import story
 import thumbnail
@@ -666,7 +667,8 @@ def run(args, env=None):
     subprocess.run(args, cwd=ROOT, env=env, check=True)
 
 
-def render(cfg, name):
+def prepare(cfg, name):
+    """Check the episode, stage its art, voice it and write props.json. Returns that file."""
     slug = safe_slug(name)
     folder = EPISODES / slug
     data = read_json(folder / "script.json")
@@ -688,9 +690,6 @@ def render(cfg, name):
     bad = frame_errors(data, cfg["cast"], loaded, frame)
     if bad:
         raise ValueError(" ".join(bad))
-    out = ROOT / "out" / (slug + ".mp4")
-    if out.exists():
-        raise ValueError("Output already exists; choose a new episode name or move the old output.")
     if not approved(folder):
         raise ValueError(f"Not approved, or the script or shot list changed since: nothing was rendered. "
                          f"Read \"studio.py shots {name}\", then run \"studio.py approve {name}\".")
@@ -723,9 +722,29 @@ def render(cfg, name):
     }}
     props_path = folder / "props.json"
     write_json(props_path, props)
-    out.parent.mkdir(exist_ok=True)
-    run([npm, "run", "render:story", "--", str(out), "--props=" + str(props_path)])
+    return props_path
+
+
+def render(cfg, name):
+    slug = safe_slug(name)
+    out = ROOT / "out" / (slug + ".mp4")
+    if out.exists():
+        raise ValueError("Output already exists; choose a new episode name or move the old output.")
+    report = run_qc(slug, prepare(cfg, name))
+    shutil.copyfile(report["video"], out)
     print("Rendered:", out)
+
+
+def run_qc(slug, props_path):
+    """Render the episode as one QC run and say what is still open."""
+    report = qc.build(EPISODES / slug, props_path, ROOT / "out" / "qc" / slug)
+    print("QC run", report["run"], "video:", report["video"])
+    for seg in report["segments"]:
+        print(f"  {seg['id']}: {seg['status']} ({seg['why']})")
+    items = qc.open_items(report)
+    print("QC gate:", "PASS" if not items else "FAIL\n  " + "\n  ".join(items))
+    print("Report:", EPISODES / slug / "qc" / "report.md")
+    return report
 
 
 def stage_rig(name, rig_cfg):
@@ -1039,6 +1058,22 @@ def main():
     p.add_argument("metadata")
     p = sub.add_parser("render")
     p.add_argument("name")
+    p = sub.add_parser("qc", help="Voice and render the episode again, keep what did not change, run the checks")
+    p.add_argument("name")
+    p.add_argument("--no-prepare", action="store_true", help="use the episode's props.json as it is")
+    p = sub.add_parser("qc-mark", help="Record a check made by eye")
+    p.add_argument("name")
+    p.add_argument("lines", help="line ids separated by commas, or all")
+    p.add_argument("checks", help="RENDER-CHECK ids separated by commas, or all")
+    p.add_argument("status", choices=["pass", "fail"])
+    p.add_argument("evidence", help="the frames looked at and what they show")
+    p = sub.add_parser("gate", help="Say whether the checked video passed; lists what is open")
+    p.add_argument("name")
+    p = sub.add_parser("approve-video", help="Your approval of the finished video (needs a passing gate)")
+    p.add_argument("name")
+    p.add_argument("--watched", action="store_true", help="you watched all of it with sound")
+    p = sub.add_parser("phone", help="Make a copy under 9.5 MB of a video that passed the gate")
+    p.add_argument("name")
     p = sub.add_parser("thumbnail", help="Make out/studio-<name>-thumbnail.jpg from a rendered episode's art")
     p.add_argument("name")
     p.add_argument("--words", help="1 to 3 words; default: the planned thumbnail text, else the title")
@@ -1101,6 +1136,19 @@ def main():
             return channel(profile, args.activate)
         elif args.command == "recast":
             return recast(cfg, args.source, args.name, args.speaker, args.cycle_poses)
+        elif args.command == "qc":
+            slug = safe_slug(args.name)
+            run_qc(slug, EPISODES / slug / "props.json" if args.no_prepare else prepare(cfg, args.name))
+        elif args.command == "qc-mark":
+            report_ = qc.mark(EPISODES / safe_slug(args.name), args.lines, args.checks, args.status, args.evidence)
+            print(f"Recorded. {len(qc.open_items(report_))} item(s) still open.")
+        elif args.command == "gate":
+            print("PASS:", qc.gate(EPISODES / safe_slug(args.name)))
+        elif args.command == "approve-video":
+            print("Approved:", qc.approve_video(EPISODES / safe_slug(args.name), args.watched))
+        elif args.command == "phone":
+            slug = safe_slug(args.name)
+            print("Phone copy:", qc.phone_copy(EPISODES / slug, ROOT / "out" / "upload" / f"{slug}-phone.mp4"))
         else:
             render(cfg, args.name)
     except (ValueError, KeyError, TypeError, OSError, urllib.error.URLError, subprocess.CalledProcessError) as e:
