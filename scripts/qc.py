@@ -6,6 +6,7 @@ The narration is muxed once over the whole video. Each run records PASS or FAIL 
 and its manual verdicts; a changed one is checked again by hand. Nothing is approved, copied for the phone or
 uploaded while any check is not PASS.
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -18,6 +19,7 @@ import check_prop
 
 ROOT = Path(__file__).resolve().parent.parent
 AUTO = ("Q1", "Q2", "Q3")  # read by check_prop; every other RENDER-CHECK line is judged by eye
+EVERY_RUN = AUTO + ("SPLICE", "SEAM")  # a report without one of these has not passed
 NEAR = 5  # frames each side of a cut that are compared with the run before
 SETTLE = 60  # frames a glide or a toss may take from the start of its line
 
@@ -37,6 +39,21 @@ def sha(path):
 def script_sha(folder):
     script = Path(folder) / "script.json"
     return sha(script) if script.is_file() else ""
+
+
+@contextlib.contextmanager
+def only_writer(folder):
+    """One QC run or mark at a time: a run that started earlier would write over a verdict recorded since."""
+    lock = Path(folder) / "qc" / "lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        lock.open("x").close()
+    except FileExistsError:
+        raise ValueError(f"QC is busy with this episode. If nothing is running, delete {lock}") from None
+    try:
+        yield
+    finally:
+        lock.unlink()
 
 
 def manual_ids(doc=None):
@@ -144,10 +161,15 @@ def props_of(timeline):
     return expected
 
 
-def prop_checks(video, timeline, segs):
+def prop_checks(video, timeline, segs, cast):
     """Q1 size, Q2 one copy, Q3 no teleport, over the whole video, locked parts too. Returns the rows and
     whether some of it could not be measured and has to be judged by eye as well."""
     found, notes, by_eye = {c: {} for c in AUTO}, [], False
+    for line in timeline["lines"]:
+        for _, _, holds in state(line, cast)[1]:
+            if not any(holds in p.get("objects", []) for p in line.get("props", [])):
+                notes.append(f"{holds}: held in line {line['id']} but not in its objects, check by eye")
+                by_eye = True
     for src, expected in props_of(timeline).items():
         colour = check_prop.colour_of(ROOT / "public" / src)
         if colour is None:
@@ -158,7 +180,7 @@ def prop_checks(video, timeline, segs):
             notes.append(f"{src}: its entrance is not measured, check by eye")
             by_eye = True
         for what, frames in check_prop.problems(check_prop.find(video, colour), expected).items():
-            check = "Q1" if what.startswith("size") else "Q3" if what == "jumped" else "Q2"
+            check = "Q1" if what.startswith("size") else "Q3" if what.startswith("jump") else "Q2"
             found[check][f"{src} {what}"] = frames
     out = []
     for check, faults in found.items():
@@ -181,7 +203,7 @@ def judge(seg, old, frames):
     if frames == old["hashes"]:
         return "locked" if not failed(old) else "unchanged", f"{len(frames)} frame hashes identical", old["manual"]
     diff = sum(a != b for a, b in zip(frames, old["hashes"])) + abs(len(frames) - len(old["hashes"]))
-    if failed(old):  # the FAIL stays until the check is passed by name
+    if failed(old):  # the FAIL stays until that check is passed again
         return "re-rendered", f"had a FAIL; {diff} frames changed", {k: v for k, v in old["manual"].items()
                                                                     if v["status"] == "FAIL"}
     return "unlocked", f"had no FAIL, but {diff} of {len(frames)} frames changed", {}
@@ -209,6 +231,11 @@ def failed(seg):
 
 def build(folder, props_path, runs):
     """Render one QC run of the episode and write its report. Returns the report."""
+    with only_writer(folder):
+        return run_once(folder, props_path, runs)
+
+
+def run_once(folder, props_path, runs):
     folder, props_path = Path(folder), Path(props_path)
     props = read(props_path)
     timeline = props["timeline"]
@@ -246,7 +273,7 @@ def build(folder, props_path, runs):
     final = hashes(video)
     cuts = [s["from"] for s in segs[1:]]
     across = steps(video, cuts)
-    auto, by_eye = prop_checks(video, timeline, segs)
+    auto, by_eye = prop_checks(video, timeline, segs, props["cast"])
     same = [s for s in segs if s["status"] in ("locked", "unchanged")]
     broken = [s["id"] for s in segs if final[s["from"]:s["to"] + 1] != s["hashes"]]
     auto.append({"check": "SPLICE", "status": "FAIL" if broken or len(final) != total else "PASS", "segments": broken,
@@ -268,58 +295,73 @@ def build(folder, props_path, runs):
     for seg in segs:
         seg["auto_fail"] = [a["check"] for a in auto if seg["id"] in a["segments"]]
     report = {"run": number, "video": str(video), "video_sha256": sha(video), "props_sha256": sha(props_path),
-              "script_sha256": script_sha(folder), "audio_sha256": sha(narration), "by_eye": by_eye,
+              "script_sha256": props.get("script_sha256", ""), "audio_sha256": sha(narration), "by_eye": by_eye,
               "frames": total, "segments": segs, "auto": auto, "across": across, "hashes": final,
               "unlocks": (before["unlocks"] if before else []) + unlocks}
     save(folder, report)
     return report
 
 
-def pick(report, lines):
-    if lines == "all":
-        return report["segments"]
-    found = []
-    for name in lines.split(","):
-        hit = [s for s in report["segments"] if name == s["id"] or name in s["lines"]]
-        if not hit:
-            raise ValueError(f"No line or segment {name!r}; segments: {', '.join(s['id'] for s in report['segments'])}")
-        found += [s for s in hit if s not in found]
-    return found
+def segment_of(report, line):
+    for seg in report["segments"]:
+        if line == seg["id"] or line in seg["lines"]:
+            return seg
+    raise ValueError(f"No line or segment {line!r}; segments: {', '.join(s['id'] for s in report['segments'])}")
 
 
-def mark(folder, lines, checks, status, evidence):
-    """Record what was seen by eye: PASS or FAIL for these checks on the segments of these lines."""
+def frame_list(text, seg):
+    """The frame numbers of "431,450,498-506", all of them inside the segment."""
+    try:
+        spans = [[int(n) for n in part.split("-")] for part in text.split(",")]
+        ok = all(len(p) in (1, 2) and seg["from"] <= p[0] <= p[-1] <= seg["to"] for p in spans)
+    except (ValueError, AttributeError):
+        ok = False
+    if not ok:
+        raise ValueError(f"Give the frame numbers looked at, inside {seg['from']}-{seg['to']} for {seg['id']}, "
+                         "such as 431,450,498-506.")
+    return text
+
+
+def mark(folder, line, check, status, frames, note):
+    """Record one check looked at on one segment. There is no way to pass several at once."""
     status = status.upper()
     if status not in ("PASS", "FAIL"):
         raise ValueError("Status must be pass or fail.")
-    if not evidence.strip():
-        raise ValueError("Give the evidence: the frames looked at and what they show.")
     record = Path(folder) / "qc" / "report.json"
     if not record.is_file():
         raise ValueError("No QC report yet: render or run \"studio.py qc <name>\" first.")
     report = read(record)
-    known = ids_for(report)
-    ids = known if checks == "all" else checks.split(",")
-    unknown = [i for i in ids if i not in known]
-    if unknown:
-        raise ValueError(f"Not a manual check: {', '.join(unknown)} (automatic: {', '.join(AUTO)}).")
-    for seg in pick(report, lines):
-        for i in ids:
-            # "all pass" never wipes a recorded FAIL; only naming the check does
-            if checks == "all" and status == "PASS" and seg["manual"].get(i, {}).get("status") == "FAIL":
-                continue
-            seg["manual"][i] = {"status": status, "evidence": evidence, "run": report["run"]}
+    seg = segment_of(report, line)
+    if check not in ids_for(report) and check not in seg["manual"]:
+        raise ValueError(f"Not a manual check: {check!r}. One id at a time (automatic: {', '.join(AUTO)}).")
+    frames = frame_list(frames, seg)
+    if len((note or "").split()) < 3:
+        raise ValueError("Give a short note: what the frames show (at least three words).")
+    seg["manual"][check] = {"status": status, "frames": frames, "note": note.strip(),
+                            "evidence": f"frames {frames}: {note.strip()}", "run": report["run"]}
     save(folder, report)
     return report
+
+
+def mark_one(folder, *verdict):
+    with only_writer(folder):
+        return mark(folder, *verdict)
+
+
+def checked(verdict):
+    """A verdict counts only with its evidence; a PASS without frames is as good as none."""
+    return bool(verdict) and (verdict["status"] == "FAIL" or bool(verdict.get("frames") and verdict.get("note")))
 
 
 def open_items(report):
     """Everything that is not PASS, one line each."""
     items = [f"{a['check']} FAIL [{', '.join(a['segments'])}]: {a['evidence']}" for a in report["auto"]
              if a["status"] != "PASS"]
+    ran = {a["check"] for a in report["auto"]}
+    items += [f"{c} was not run" for c in EVERY_RUN if c not in ran]
     for seg in report["segments"]:
         items += [f"{i} FAIL [{seg['id']}]: {v['evidence']}" for i, v in seg["manual"].items() if v["status"] == "FAIL"]
-        todo = [i for i in ids_for(report) if i not in seg["manual"]]
+        todo = [i for i in ids_for(report) if not checked(seg["manual"].get(i))]
         if todo:
             items.append(f"not checked [{seg['id']}]: {', '.join(todo)}")
     return items
@@ -332,7 +374,7 @@ def save(folder, report):
     items = open_items(report)
     rows = [f"| {a['check']} | {a['status']} | {', '.join(a['segments']) or '-'} | {a['evidence']} |" for a in report["auto"]]
     for i in ids_for(report):
-        got = [(s["id"], s["manual"].get(i)) for s in report["segments"]]
+        got = [(s["id"], s["manual"].get(i) if checked(s["manual"].get(i)) else None) for s in report["segments"]]
         bad = [(n, v) for n, v in got if v and v["status"] == "FAIL"]
         todo = [n for n, v in got if not v]
         status = "FAIL" if bad else "TODO" if todo else "PASS"
@@ -386,6 +428,32 @@ def approved_video(folder):
     return video
 
 
+def check_file(video, episodes):
+    """This exact file may leave the computer: a QC report names its hash (the checked video, or a phone copy
+    made from it) and every report that does is all PASS. Returns the episode folders."""
+    video = Path(video)
+    if not video.is_file():
+        raise ValueError(f"No such file: {video}")
+    mine, found = sha(video), []
+    for record in sorted(Path(episodes).glob("*/qc/report.json")):
+        report = read(record)
+        if mine == report["video_sha256"] or mine in report.get("copies", []):
+            found.append(record.parent.parent)
+    if not found:
+        raise ValueError(f"No QC report is for this exact file (an older run, or never checked): {video}")
+    for folder in found:
+        gate(folder)
+    return found
+
+
+def check_upload(video, episodes):
+    """check_file, and the owner approved the video it is or was made from."""
+    folders = check_file(video, episodes)
+    for folder in folders:
+        approved_video(folder)
+    return folders
+
+
 def phone_copy(folder, out):
     """A copy under 9.5 MB of a video that passed the gate."""
     video = gate(folder)
@@ -398,4 +466,7 @@ def phone_copy(folder, out):
                     "-movflags", "+faststart", str(out)], check=True)
     if out.stat().st_size > 9_500_000:
         raise ValueError(f"The phone copy is over 9.5 MB: {out}")
+    report = read(Path(folder) / "qc" / "report.json")
+    report["copies"] = sorted({*report.get("copies", []), sha(out)})
+    save(folder, report)
     return out

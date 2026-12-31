@@ -85,42 +85,87 @@ class KeptCutTests(unittest.TestCase):
                          [("a+b", 0, 19), ("c", 20, 29)])
 
 
+def pass_all(folder, report, frames="0-9"):
+    for check in qc.ids_for(report):
+        qc.mark(folder, "a", check, "pass", frames, "nothing wrong seen")
+
+
 class GateTests(unittest.TestCase):
     def setUp(self):
-        self.folder = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.folder)
-        video = self.folder / "v.mp4"
-        video.write_bytes(b"video")
-        self.report = {"run": 1, "video": str(video), "video_sha256": qc.sha(video), "props_sha256": "", "unlocks": [],
-                       "auto": [{"check": "Q3", "status": "PASS", "segments": [], "evidence": "whole video"}],
+        self.episodes = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.episodes)
+        self.folder = self.episodes / "studio-x"
+        self.folder.mkdir()
+        self.video = self.folder / "v.mp4"
+        self.video.write_bytes(b"video")
+        auto = [{"check": c, "status": "PASS", "segments": [], "evidence": "whole video"} for c in qc.EVERY_RUN]
+        self.report = {"run": 1, "video": str(self.video), "video_sha256": qc.sha(self.video), "props_sha256": "",
+                       "unlocks": [], "auto": auto,
                        "segments": [{"id": "a", "lines": ["a"], "from": 0, "to": 9, "status": "new", "why": "",
                                      "manual": {}}]}
         qc.save(self.folder, self.report)
 
-    def test_an_unchecked_item_blocks_approval_and_the_phone_copy(self):
+    def passed(self):
+        pass_all(self.folder, self.report)
+        return qc.read(self.folder / "qc" / "report.json")
+
+    def test_an_unchecked_item_blocks_approval_phone_copy_and_upload(self):
         for act in (qc.gate, qc.approved_video, lambda f: qc.approve_video(f, True),
-                    lambda f: qc.phone_copy(f, f / "phone.mp4")):
+                    lambda f: qc.phone_copy(f, f / "phone.mp4"),
+                    lambda f: qc.check_upload(self.video, self.episodes)):
             with self.assertRaisesRegex(ValueError, "not checked"):
                 act(self.folder)
 
-    def test_all_pass_opens_the_gate_and_approval_needs_the_watch(self):
-        qc.mark(self.folder, "all", "all", "pass", "watched frames 0 to 9")
+    def test_all_pass_opens_the_gate_and_upload_still_needs_approval(self):
+        self.passed()
         self.assertEqual(qc.gate(self.folder).name, "v.mp4")
+        self.assertEqual(qc.check_file(self.video, self.episodes), [self.folder])
+        with self.assertRaisesRegex(ValueError, "not approved"):
+            qc.check_upload(self.video, self.episodes)
         with self.assertRaisesRegex(ValueError, "Watch all"):
             qc.approve_video(self.folder, False)
-        with self.assertRaisesRegex(ValueError, "not approved"):
-            qc.approved_video(self.folder)
         qc.approve_video(self.folder, True)
-        self.assertEqual(qc.approved_video(self.folder).name, "v.mp4")
+        self.assertEqual(qc.check_upload(self.video, self.episodes), [self.folder])
 
-    def test_all_pass_does_not_wipe_a_fail(self):
-        qc.mark(self.folder, "a", "P5", "fail", "ball over face at frame 3")
-        qc.mark(self.folder, "all", "all", "pass", "looked")
+    def test_a_file_no_report_names_is_refused(self):
+        self.passed()
+        other = self.folder / "older.mp4"
+        other.write_bytes(b"an earlier run")
+        with self.assertRaisesRegex(ValueError, "exact file"):
+            qc.check_file(other, self.episodes)
+
+    def test_a_recorded_copy_is_accepted_while_its_report_passes(self):
+        report = self.passed()
+        copy = self.folder / "phone.mp4"
+        copy.write_bytes(b"copy")
+        report["copies"] = [qc.sha(copy)]
+        qc.save(self.folder, report)
+        self.assertEqual(qc.check_file(copy, self.episodes), [self.folder])
+        qc.mark(self.folder, "a", "P5", "fail", "3", "ball over the face")
         with self.assertRaisesRegex(ValueError, "P5 FAIL"):
-            qc.gate(self.folder)
+            qc.check_file(copy, self.episodes)
+
+    def test_nothing_marks_several_at_once(self):
+        for line, check in (("all", "P5"), ("a", "all"), ("a", "P5,P6"), ("a,b", "P5"), ("*", "P5")):
+            with self.assertRaises(ValueError, msg=(line, check)):
+                qc.mark(self.folder, line, check, "pass", "3", "nothing wrong seen")
+
+    def test_a_verdict_needs_frames_inside_the_segment_and_a_note(self):
+        for frames, note in (("", "nothing wrong seen"), ("all", "nothing wrong seen"), ("5-20", "nothing wrong seen"),
+                             ("3", ""), ("3", "ok")):
+            with self.assertRaises(ValueError, msg=(frames, note)):
+                qc.mark(self.folder, "a", "P5", "pass", frames, note)
+
+    def test_an_old_pass_without_evidence_and_a_missing_automatic_check_block(self):
+        report = self.passed()
+        del report["segments"][0]["manual"]["P5"]["frames"]
+        report["auto"] = [a for a in report["auto"] if a["check"] != "SEAM"]
+        items = " ".join(qc.open_items(report))
+        self.assertIn("SEAM was not run", items)
+        self.assertIn("not checked [a]: P5", items)
 
     def test_a_script_edit_after_the_run_blocks(self):
-        qc.mark(self.folder, "all", "all", "pass", "looked")
+        self.passed()
         (self.folder / "script.json").write_text("{}", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "script changed"):
             qc.gate(self.folder)
@@ -129,13 +174,62 @@ class GateTests(unittest.TestCase):
         self.report["by_eye"] = True
         qc.save(self.folder, self.report)
         self.assertIn("Q2", qc.open_items(self.report)[0])
-        qc.mark(self.folder, "all", "all", "pass", "looked")
+        pass_all(self.folder, self.report)
         self.assertEqual(qc.gate(self.folder).name, "v.mp4")
 
     def test_another_file_at_the_video_path_blocks(self):
-        (self.folder / "v.mp4").write_bytes(b"other")
+        self.video.write_bytes(b"other")
         with self.assertRaisesRegex(ValueError, "not the one"):
             qc.gate(self.folder)
+
+
+class RunTests(unittest.TestCase):
+    """The run itself, with the renderer and ffmpeg stubbed."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+        (self.folder / "script.json").write_text("{}", encoding="utf-8")
+        self.props = self.folder / "props.json"
+        self.line = {"id": "a", "from": 0, "to": 9, "speaker": "mimi", "props": []}
+        qc.write(self.props, {"cast": CAST, "script_sha256": "as prepared",
+                              "timeline": {"durationInFrames": 10, "audio": "n.wav", "lines": [self.line]}})
+        render = lambda props, seg, out: Path(out).write_bytes(b"seg")
+        patches = {"render_range": render, "hashes": lambda v: ["h"] * 10, "steps": lambda v, c: {},
+                   "splice": lambda files, audio, out, seconds: out.write_bytes(b"video"),
+                   "sha": lambda p: Path(p).name}
+        for name, fake in patches.items():
+            patch = mock.patch.object(qc, name, fake)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def run_qc(self):
+        return qc.build(self.folder, self.props, self.folder / "runs")
+
+    def test_the_report_names_the_script_the_episode_was_prepared_from(self):
+        self.assertEqual(self.run_qc()["script_sha256"], "as prepared")
+
+    def test_a_mark_waits_for_a_run_and_the_lock_is_released(self):
+        self.run_qc()
+        with qc.only_writer(self.folder):
+            with self.assertRaisesRegex(ValueError, "busy"):
+                qc.mark_one(self.folder, "a", "P5", "fail", "3", "ball over face")
+            with self.assertRaisesRegex(ValueError, "busy"):
+                self.run_qc()
+        qc.mark_one(self.folder, "a", "P5", "fail", "3", "ball over face")
+        self.assertEqual(self.run_qc()["segments"][0]["manual"]["P5"]["status"], "FAIL")
+
+    def test_a_held_object_no_line_lists_is_left_to_the_eye(self):
+        self.line.update(rest={"pip": "holding"})
+        qc.write(self.props, {"cast": CAST, "timeline": {"durationInFrames": 10, "audio": "n.wav", "lines": [self.line]}})
+        self.assertTrue(self.run_qc()["by_eye"])
+
+    def test_a_recorded_fail_can_be_passed_when_its_check_is_automatic_again(self):
+        report = self.run_qc()
+        report["segments"][0]["manual"]["Q2"] = {"status": "FAIL", "evidence": "two balls"}
+        qc.save(self.folder, report)
+        report = qc.mark_one(self.folder, "a", "Q2", "pass", "3", "one ball now")
+        self.assertEqual(report["segments"][0]["manual"]["Q2"]["status"], "PASS")
 
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")

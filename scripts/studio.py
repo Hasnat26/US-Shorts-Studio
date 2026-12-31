@@ -671,6 +671,7 @@ def prepare(cfg, name):
     """Check the episode, stage its art, voice it and write props.json. Returns that file."""
     slug = safe_slug(name)
     folder = EPISODES / slug
+    read_script = qc.script_sha(folder)  # the script this render is made from, for the QC gate
     data = read_json(folder / "script.json")
     meta = read_json(folder / "metadata.json")
     poses = cast_poses(cfg["cast"])
@@ -721,7 +722,7 @@ def prepare(cfg, name):
         for k, v in cfg["cast"].items()
     }}
     props_path = folder / "props.json"
-    write_json(props_path, props)
+    write_json(props_path, {**props, "script_sha256": read_script})
     return props_path
 
 
@@ -1063,10 +1064,11 @@ def main():
     p.add_argument("--no-prepare", action="store_true", help="use the episode's props.json as it is")
     p = sub.add_parser("qc-mark", help="Record a check made by eye")
     p.add_argument("name")
-    p.add_argument("lines", help="line ids separated by commas, or all")
-    p.add_argument("checks", help="RENDER-CHECK ids separated by commas, or all")
+    p.add_argument("line", help="one line id (or segment id)")
+    p.add_argument("check", help="one RENDER-CHECK id")
     p.add_argument("status", choices=["pass", "fail"])
-    p.add_argument("evidence", help="the frames looked at and what they show")
+    p.add_argument("--frames", required=True, help="the frames looked at, such as 431,450,498-506")
+    p.add_argument("--note", required=True, help="what they show")
     p = sub.add_parser("gate", help="Say whether the checked video passed; lists what is open")
     p.add_argument("name")
     p = sub.add_parser("approve-video", help="Your approval of the finished video (needs a passing gate)")
@@ -1140,7 +1142,7 @@ def main():
             slug = safe_slug(args.name)
             run_qc(slug, EPISODES / slug / "props.json" if args.no_prepare else prepare(cfg, args.name))
         elif args.command == "qc-mark":
-            report_ = qc.mark(EPISODES / safe_slug(args.name), args.lines, args.checks, args.status, args.evidence)
+            report_ = qc.mark_one(EPISODES / safe_slug(args.name), args.line, args.check, args.status, args.frames, args.note)
             print(f"Recorded. {len(qc.open_items(report_))} item(s) still open.")
         elif args.command == "gate":
             print("PASS:", qc.gate(EPISODES / safe_slug(args.name)))

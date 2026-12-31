@@ -146,24 +146,11 @@ They are `--words`, else `thumbnail.text` from `meta`, else the first three word
 
 ## 5. Upload copy under 9.5 MB
 
-The browser upload tool used by Claude in Chrome takes files up to 10 MB. The renders were larger,
-so each was re-encoded to a copy under 9.5 MB: same 1080 × 1920 and frame rate, H.264 two-pass,
-AAC 96 kbit/s, `+faststart`, saved as `out/upload/<name>-yt.mp4`. On 26 December the video bitrate
-was 2700k (25.7 s) and 3000k (23.0 s), preset `slow`. This command computes it, aiming at about 9 MB:
-
-```powershell
-$in   = "out\studio-handwash-1.mp4"
-$out  = "out\upload\studio-handwash-1-yt.mp4"
-New-Item -ItemType Directory -Force out\upload | Out-Null
-$dur  = [double](ffprobe -v error -show_entries format=duration -of csv=p=0 $in)
-$kbps = [int](9 * 1024 * 8 / $dur - 96)          # video bitrate for about 9 MB in total
-ffmpeg -y -i $in -c:v libx264 -preset slow -b:v "${kbps}k" -pix_fmt yuv420p -pass 1 -passlogfile out\upload\pass -an -f mp4 NUL
-ffmpeg -y -i $in -c:v libx264 -preset slow -b:v "${kbps}k" -pix_fmt yuv420p -pass 2 -passlogfile out\upload\pass -c:a aac -b:a 96k -movflags +faststart $out
-"{0:N2} MB" -f ((Get-Item $out).Length / 1MB)    # must print less than 9.5
-```
-
-This is a workaround. It costs picture quality on longer videos (a 60-second Short gets about
-1.1 Mbit/s). It goes away with the API route in [Later options](#later-options).
+The browser upload tool used by Claude in Chrome takes files up to 10 MB. Make the copy with
+`studio.py phone <name>`: it refuses unless the QC gate passes, saves `out/upload/<name>-phone.mp4`
+and records its hash in the report. A copy made by hand with ffmpeg is in no report, so the upload
+pre-check refuses it. The copy costs picture quality on longer videos. It goes away with the API route
+in [Later options](#later-options).
 
 ## 6. Upload in YouTube Studio
 
@@ -180,7 +167,9 @@ Steps Claude Code follows:
 1. Open YouTube Studio and **check the channel name in the left sidebar** (under "Your channel"). The owner's Chrome also has
    a personal channel; switch to *Pip's Sunny Forest* before anything else.
 2. Open **Content** and look under both **Videos** and **Shorts** for the same title, to avoid a duplicate.
-3. Upload `out/upload/<name>-yt.mp4`. Enter title, description and tags from `metadata.json`.
+3. Run `python scripts/upload_precheck.py <file>` on the exact file (the checked video or its phone
+   copy). Upload it only if it says **OK to upload**. Enter title, description and tags from
+   `metadata.json`.
 4. Audience: **Yes, it's made for kids**.
 5. After saving, reopen the details and confirm each field stuck. On 26 December the plants video
    was published with an empty description, which was added right afterwards; check before publishing.
