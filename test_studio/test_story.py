@@ -124,7 +124,7 @@ class AssetTableTests(unittest.TestCase):
         self.assertEqual((first["bg"], first["weather"], first["props"]), ("bg/riverbank.png", "clear", []))
         self.assertEqual((second["weather"], second["time"]), ("storm", "day"))
         self.assertEqual(second["props"], [{"src": "props/red-ball.png", "cx": 700, "bottom": 1400,
-                                            "width": 160, "float": False}])
+                                            "width": 160, "float": False, "objects": ["red ball"]}])
 
 
 class PropTests(unittest.TestCase):
@@ -306,6 +306,40 @@ class PipelineTests(unittest.TestCase):
         prompt = studio.plan_prompt({"cast": CAST}, studio.load_profile({}))
         self.assertIn('"shows"', prompt)
         self.assertIn("3 settings", prompt)
+
+
+class HoldingPoseTests(unittest.TestCase):
+    def cast(self, idle=True):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "rig.json"
+        path.write_text(json.dumps({"default_pose": "standing",
+                                    "poses": {"standing": {}, "holding": {"holds": "red ball"}}}), encoding="utf-8")
+        return {"pip": {"rig": {"pose_rig": str(path)}, "idle_default": idle}, "mimi": {}}
+
+    def data(self, pose):
+        ball = shot(objects=["red ball"])
+        return {"lines": [["a", "pip", "A ball!", "Ball", 0.5, pose], ["b", "mimi", "Oh!", "Oh", 0.5]],
+                "shows": {"a": ball, "b": ball}}
+
+    def test_held_only_while_the_pose_is_on_screen(self):
+        data = self.data("holding")
+        self.assertEqual(story.held_by_line(data, self.cast()), {"a": {"red ball"}, "b": set()})
+        self.assertEqual(story.held_by_line(data, self.cast(idle=False)), {"a": {"red ball"}, "b": {"red ball"}})
+
+    def test_a_held_object_counts_as_shown(self):
+        no_art = {**LIB, "props": []}  # such as a 16x9 frame the prop has no place in
+        cast = self.cast(idle=False)
+        self.assertEqual(story.missing(self.data("holding"), cast, no_art), [])
+        self.assertTrue(story.missing(self.data("standing"), cast, no_art))
+        self.assertEqual(story.art_names(self.data("holding")["shows"], cast, no_art)[1], [])
+        rows = story.asset_table(self.data("holding"), cast, LIB)
+        self.assertIn(("held in paw", "red ball", "reuse"), [(r["kind"], r["item"], r["status"]) for r in rows])
+
+    def test_a_pose_without_holds_changes_nothing(self):
+        cast = self.cast()
+        self.assertEqual(story.asset_table(self.data("standing"), cast, LIB),
+                         story.asset_table(self.data("standing"), {"pip": {}, "mimi": {}}, LIB))
 
 
 if __name__ == "__main__":

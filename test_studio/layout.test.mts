@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {colorMatrix, fadeFlash, fadeLight, flashAt, lightOf} from '../src/lib/light.ts';
 import {captionParts} from '../src/lib/readAlong.ts';
 import {drift, layoutOf, lineCamera, onScreen, rainDrop} from '../src/lib/layout.ts';
-import {framePlace, groundOf, HOP, hopAt, idleMotion, flippedAt, mirrorX, moveAt, nodAt, posePlace, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
+import {framePlace, groundOf, HOP, hopAt, idleMotion, flippedAt, mirrorX, heldAt, moveAt, nodAt, posePlace, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
 
 const lines = [{from: 30, speaker: 'a'}, {from: 60, speaker: 'b'}, {from: 90, speaker: 'c'}];
 const faces: Record<string, number> = {a: 100, b: 1850, c: 960};
@@ -396,4 +396,15 @@ test('the colour matrix multiplies by the light, then lifts toward the flash col
 	assert.ok(close([lit[0], lit[6], lit[12]], light.map((v) => v * 0.72)));
 	assert.ok(close([lit[4], lit[9], lit[14]], [255, 248, 225].map((c) => (0.28 * c) / 255)));
 	assert.equal(lit[18], 1); // transparency is left alone
+});
+
+test('a held object is held only while its holding pose is on screen', () => {
+	const rig = {kind: 'poses', default_pose: 'standing', poses: {standing: {}, holding: {holds: 'red ball'}}};
+	const said = [{speaker: 'a', from: 10, to: 20, pose: 'holding'}, {speaker: 'b', from: 30, to: 40}];
+	const at = (f: number, idle_default: boolean) => heldAt(said, f, {a: {rig, idle_default}, b: {rig: {}}}, ['a', 'b']);
+	assert.deepEqual(at(15, true), ['red ball']);
+	assert.deepEqual(at(25, true), []); // the pause: back to the default pose, so the prop is drawn again
+	assert.deepEqual(at(35, true), []);
+	assert.deepEqual(at(35, false), ['red ball']); // keeps the pose while listening
+	assert.deepEqual(at(5, false), []);
 });

@@ -357,6 +357,13 @@ class RigValidationTests(unittest.TestCase):
         rig["poses"]["waving"]["faces"] = "front"
         self.assertIn("pose waving: faces", " ".join(face_rig.rig_errors(rig)))
 
+    def test_holds_names_a_library_prop(self):
+        rig = self.example()
+        rig["poses"]["waving"]["holds"] = "red ball"
+        self.assertEqual(face_rig.rig_errors(rig), [])
+        rig["poses"]["waving"]["holds"] = "piano"
+        self.assertIn("pose waving: holds", " ".join(face_rig.rig_errors(rig)))
+
     def test_problems_listed(self):
         rig = self.example()
         rig["default_pose"] = "flying"

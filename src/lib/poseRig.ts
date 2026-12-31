@@ -16,6 +16,8 @@ export type PoseEntry = {
 	/** rows where the body starts and ends (head top to soles); sets the pose's size */
 	readonly body?: readonly [number, number];
 	readonly lift?: number;
+	/** the library object painted into this pose's paw; its own prop is hidden while the pose shows */
+	readonly holds?: string;
 	/** the row just under the soles and the columns the feet span, read from the PNG by face_rig.load_rig */
 	readonly feet?: number;
 	readonly foot?: readonly [number, number];
@@ -209,6 +211,15 @@ export const poseShown = (lines: readonly PoseLine[], who: string, f: number, ri
 	idleDefault && !lines.some((l) => l.speaker === who && f >= l.from && f < l.to)
 		? {pose: rig.default_pose, since: -1}
 		: poseAt(lines, who, f, rig.default_pose);
+
+/** The objects held at frame f by the characters in `on`, from the poses really on screen. */
+export const heldAt = (lines: readonly PoseLine[], f: number,
+	cast: Readonly<Record<string, {readonly rig: object; readonly idle_default?: boolean}>>, on: readonly string[]) =>
+	on.flatMap((who) => {
+		const rig = cast[who]?.rig as PoseRig | undefined;
+		if (rig?.kind !== 'poses') return [];
+		return rig.poses[poseShown(lines, who, f, rig, cast[who].idle_default).pose]?.holds ?? [];
+	});
 
 /** The way a character is seen to look at frame f: the painted way, mirrored when flipped. */
 const seenAt = (lines: readonly NodLine[], f: number, who: string, cast: Readonly<Record<string, Member>>, rig: PoseRig) => {
