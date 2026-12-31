@@ -10,6 +10,8 @@ export type Prop = {
 	readonly src: string; readonly cx: number; readonly bottom: number; readonly width: number; readonly float?: boolean; readonly shadow?: boolean;
 	/** "glide-right": comes in from the upper right with its `flying` picture, then lands */
 	readonly enter?: string; readonly flying?: string; readonly flyingWidth?: number;
+	/** its library names; not drawn while someone holds one of them */
+	readonly objects?: readonly string[];
 };
 
 const GLIDE = 45; // frames in the air (1.5 s)
@@ -132,7 +134,7 @@ export const sceneLight = (scenes: readonly Scene[], frame: number): string | nu
  * showed both paintings at once.) Weather that changes over the same painting fades in. Clean images
  * only: no blur or watercolour filter.
  */
-export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion?: boolean; layout?: Layout}> = ({scenes, frame, motion = true, layout = layoutOf()}) => {
+export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion?: boolean; layout?: Layout; held?: readonly string[]}> = ({scenes, frame, motion = true, layout = layoutOf(), held = []}) => {
 	const {first, scene, before, fade} = sceneAt(scenes, frame);
 	return (
 		<AbsoluteFill>
@@ -142,7 +144,7 @@ export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion
 				<Weather weather={scene.weather} time={scene.time} frame={frame} layout={layout} />
 			</AbsoluteFill>
 			<Lit matrix={sceneLight(scenes, frame)} id="prop-light">
-			{(scene.props ?? []).map((p) => {
+			{(scene.props ?? []).filter((p) => !p.objects?.some((o) => held.includes(o))).map((p) => {
 				const at = propAt(p, frame - scene.from, frame, layout);
 				const shade = propShadow(p, at, p.bottom);
 				return (

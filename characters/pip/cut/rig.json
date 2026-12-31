@@ -153,6 +153,26 @@
         -12.0
       ],
       "manual": true
+    },
+    "holding-red-ball": {
+      "holds": "red ball",
+      "file": "holding-red-ball.png",
+      "w": 481,
+      "h": 712,
+      "body": [
+        6,
+        706
+      ],
+      "face": [
+        243.5,
+        206.7,
+        1.153
+      ],
+      "rot": -0.0,
+      "eyes_offset": [
+        -0.5,
+        1.9
+      ]
     }
   },
   "mouths": {

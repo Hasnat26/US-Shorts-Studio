@@ -46,6 +46,11 @@ FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\.png\Z")
 
 # ---------------------------------------------------------------- validation (no image libraries)
 
+def prop_objects():
+    lib = json.loads((Path(__file__).resolve().parent.parent / "assets/library.json").read_text(encoding="utf-8"))
+    return [o for p in lib.get("props", []) for o in p.get("objects", [])]
+
+
 def rig_errors(rig, base=None):
     """Every problem in a rig.json, worded for a person. Empty list means valid."""
     if not isinstance(rig, dict):
@@ -129,6 +134,8 @@ def rig_errors(rig, base=None):
         for key in ("manual", "shake", "blink"):
             if key in p and not isinstance(p[key], bool):
                 errors.append(f"{where}: {key} must be true or false.")
+        if "holds" in p and p["holds"] not in prop_objects():
+            errors.append(f"{where}: holds must be an object name of a prop in assets/library.json.")
         if "faces" in p and p["faces"] not in ("left", "right"):
             errors.append(f"{where}: faces must be left or right (leave it out for front).")
         if "flap" in p:
@@ -635,7 +642,7 @@ def build(cut, pose_names, default=None, lift=None, shake=(), flap=None, moods=N
             if score >= 0.55:
                 p["face"], p["rot"] = face, rot
         p["eyes_offset"] = eye_offset(_gray(img), ref_gray, parts, p)
-        for key in ("mouth_offset", "eyes_offset", "lift", "shake", "blink", "flap", "flap_fps", "faces"):
+        for key in ("mouth_offset", "eyes_offset", "lift", "shake", "blink", "flap", "flap_fps", "faces", "holds"):
             if key in prev:
                 p[key] = prev[key]
         if lift and name in lift:

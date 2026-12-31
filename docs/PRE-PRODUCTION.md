@@ -52,10 +52,10 @@ Rules:
 - **Nobody jumps.** A character never appears somewhere the line before did not put them.
 - **Props keep their place and count** across lines unless a line moves them. A thing that is
   already painted in the background is not added again as a prop, or there will be two.
-- **Holding things.** FACT: no rig in this repository has a hand that can hold a prop; Pip's poses
-  are standing, waving, pointing, surprised, jumping and sad. So a held object needs a pose painted
-  with that object in the character's hand (for example `holding-watering-can`), and that pose is new
-  art. Until it exists, the object stands beside the character. Name the hand (left or right) in the
+- **Holding things.** FACT: no rig can put a prop in a paw. A held object needs a pose painted with
+  that object in the character's hand, marked `"holds"` in `rig.json` (docs/POSE-RIG.md, "Holding
+  poses"). Pip has `holding-red-ball` (left paw); any other object needs new art (for example
+  `holding-watering-can`). Until it exists, the object stands beside the character. Name the hand (left or right) in the
   art request so later poses match. Never reword a line to dodge the missing pose: show it at
   approval A as new art, like any other `new` item.
 - **The listener reacts.** In a line where one character speaks, the others have a pose that fits
