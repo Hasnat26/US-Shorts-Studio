@@ -37,6 +37,10 @@ For another cast, read the `cast` keys of the other `studio.*.local.json` files 
 
 ## 1. Story, shot list, asset table
 
+Before planning, read all of `docs/RENDER-CHECK.md`, including "Learned from our renders", and plan so
+that none of those faults can happen. When the owner's review finds a new fault, write it in
+`src/private/LESSONS-LEARNED.md` first, then add its Q line to RENDER-CHECK, in the same session.
+
 1. Follow the **studio-episode** skill, steps 1 to 7, with CLAUDE.md "Story first": at most 3 settings,
    prefer existing ones, gentle for ages 3 to 6. Allowed speakers are CONFIG's cast.
    If the topic matches an entry in `data/keyword-bank.json`, pass `--keyword` to `import`.
@@ -56,7 +60,7 @@ For another cast, read the `cast` keys of the other `studio.*.local.json` files 
    - Short: `PY scripts/check_frames.py out/studio-<name>.mp4 out/check/<name> <sec> <sec> <sec>`
    - 16:9: `ffmpeg -ss <sec> -i out\studio-<name>.mp4 -frames:v 1 out\check\<name>\t<sec>.png`
      (`check_frames.py` marks Shorts zones, which are wrong for 16:9)
-   Go through `docs/RENDER-CHECK.md` (18 symptoms) and note each one you find by number and time.
+   Go through `docs/RENDER-CHECK.md` (18 symptoms and the Q table) and note each one you find by number and time.
 3. Anything wrong: stop and tell, with the symptom numbers. A fix is one change per render, under a new
    episode name.
 

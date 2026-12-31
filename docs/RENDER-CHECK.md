@@ -43,6 +43,27 @@ Write down every symptom you find by its number (for example "A6 at 0:12, Mimi")
 | P5 | Objects passing through each other | props or characters overlapping, a prop drawn over a face, feet off the ground line |
 | P6 | A wound gone by the next shot | a state that changes without a line: wet fur dry, a prop gone or doubled between lines |
 
+## Learned from our renders
+
+One general check per fault we have had, where the tables above do not already cover it. Write these down
+by number like the others. A new fault from the owner's review is logged privately first, then becomes a
+line here, in the same session.
+
+| # | Check | Look for |
+|---|---|---|
+| Q1 | A held object keeps its size (P3, measured) | the object in a hand or paw differs by more than 10% from the same object set down. Run `scripts/check_prop.py`; tested by `test_held_copy_more_than_a_tenth_smaller_fails` |
+| Q2 | Exactly one copy of each story object, in every frame (P6, counted) | one in the hand and one on the ground, two drawn under two names, or none. Run `scripts/check_prop.py`; tested by `test_two_names_for_one_prop_draw_it_once` and `test_missing_and_doubled_copies_fail` |
+| Q3 | An object never teleports | it jumps between ground and hand, one side of the body and another, or one spot and another, with no visible move |
+| Q4 | A hand-over ends with the receiver | the object stops short, lands at the feet when the story says they take it, or leaves a giver who does not move to give it |
+| Q5 | Every copy of a character's art is the same | a pose or mood mouth set present in one copy of a rig and not the other; compare before rendering, and before copying one over the other |
+| Q6 | Only the story's characters are on screen | an extra character, drawn because the settings' cast is not the episode's cast |
+| Q7 | A place changes with a clean cut | two backgrounds visible at once |
+| Q8 | The thumbnail shows the story once | the story object twice, or the character or object hidden by the other or by the words |
+| Q9 | Everyone stays in frame while the camera moves | a character or prop cut at an edge or pushed into a covered zone during a push-in |
+
+`scripts/check_prop.py VIDEO.mp4 PROP.png` finds the object by colour: it suits a strongly coloured prop, and
+a copy more than half hidden reads as a wrong size, so look at the frames it names.
+
 ## When something is wrong: four steps
 
 FACT (slide 83): the workshop's order is name what broke, ask why, change the input, one change per run.

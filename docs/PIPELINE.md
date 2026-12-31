@@ -24,6 +24,9 @@ Labels used below:
 | 6 | Upload in YouTube Studio | `claude --chrome` | **APPROVAL 3:** set to Public |
 | 7 | Back up | Google Drive (private) | none |
 
+Every render is checked against [RENDER-CHECK.md](RENDER-CHECK.md), including its
+[Learned from our renders](RENDER-CHECK.md#learned-from-our-renders) table.
+
 ## 1. Start the studio
 
 Machine: the owner's personal laptop, repository at `D:\US-Shorts-Studio`. Never on the office laptop.
