@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {fadeLight, lightOf} from '../src/lib/light.ts';
 import {captionParts} from '../src/lib/readAlong.ts';
 import {drift, layoutOf, lineCamera, onScreen, rainDrop} from '../src/lib/layout.ts';
 import {framePlace, groundOf, HOP, hopAt, idleMotion, flippedAt, mirrorX, moveAt, nodAt, posePlace, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
@@ -330,4 +331,30 @@ test('no move for a plain shot, a flapping pose, a nod or a turn', () => {
 	const turn = [line('b', 0, 20), line('a', 60, 120, {pose: 'sad'})];
 	assert.ok(moveAt(turn, 61, 'a', turners, 30)! > 1); // already turned: it moves
 	assert.deepEqual(moves([line('b', 60, 70), line('a', 60, 120, {pose: 'sad'})], 55, 68, turners).filter((s) => s !== null), []);
+});
+
+test('day has no light setting at all, so nothing on screen changes', () => {
+	assert.equal(lightOf('clear', 'day'), null);
+	assert.equal(lightOf(undefined, undefined), null);
+	assert.equal(lightOf('rain', 'day'), null); // rain and storm are left as they are
+	assert.equal(fadeLight(null, null, 0.5), null);
+});
+
+test('night is darker and soft blue but readable; cloudy is a soft grey', () => {
+	const [r, g, bl] = lightOf('clear', 'night')!;
+	assert.ok(r < g && g < bl && bl < 1);
+	assert.ok(r > 0.55 && g > 0.6, 'eyes and mouths stay readable');
+	const grey = lightOf('cloudy', 'day')!;
+	assert.ok(grey.every((v) => v > 0.8 && v < 1) && grey[2] - grey[0] < 0.06, String(grey));
+	assert.ok(grey.every((v, i) => v > [r, g, bl][i]));
+	assert.deepEqual(lightOf('cloudy', 'night'), [r * grey[0], g * grey[1], bl * grey[2]]);
+});
+
+test('the light fades in with the background, and follows it back to day', () => {
+	const night = lightOf('clear', 'night')!;
+	assert.deepEqual(fadeLight(null, night, 0), [1, 1, 1]);
+	assert.ok(fadeLight(null, night, 0.5)!.every((v, i) => Math.abs(v - (1 + night[i]) / 2) < 1e-9));
+	assert.equal(fadeLight(null, night, 1), night);
+	assert.deepEqual(fadeLight(night, null, 0.5), night); // the background keeps the old look until the fade ends
+	assert.equal(fadeLight(night, null, 1), null);
 });

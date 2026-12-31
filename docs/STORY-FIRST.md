@@ -70,6 +70,12 @@ A pose change gets a tiny dip just before and a soft settle after; a hop settles
 feet stay on the ground. There is none while flapping, nodding or turning around. To switch it off for a
 line, give its shot `"move": "plain"`. Changing it needs a new approval.
 
+## Scene light
+
+At night and in cloudy shots, characters, props and their shadows take the background's colour: soft blue at
+night (weaker than on the painting, so eyes and mouths stay readable), soft grey under cloud. Day shots are
+not touched. Rain and storm tint only the painting. The values are in `src/lib/light.ts`.
+
 ## Weather sounds
 
 Lines with `rain` or `storm` get a soft rain under them, and each storm starts with one distant rumble.
