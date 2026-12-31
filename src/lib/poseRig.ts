@@ -156,7 +156,9 @@ export const framePlace = (rig: PoseRig, pose: string, frame: string, cx: number
 	return {pose: fr, k, left: faceX - fr.face[0] * k, top: faceY - fr.face[1] * k, w: fr.w * k, h: fr.h * k, soles: (rig.perch ? fr.h : (fr.feet ?? fr.h)) * k, spin};
 };
 
-export type PoseLine = {readonly speaker: string; readonly from: number; readonly to: number; readonly pose?: string};
+export type PoseLine = {readonly speaker: string; readonly from: number; readonly to: number; readonly pose?: string;
+	/** pose a character shows on this line (and the pause after it) while another speaks */
+	readonly rest?: Readonly<Record<string, string>>};
 
 /** The pose a character holds at frame f: the pose of its latest started line (or the default), and when it began. */
 export const poseAt = (lines: readonly PoseLine[], who: string, f: number, fallback: string) => {
@@ -207,10 +209,13 @@ type Member = {readonly cx: number; readonly rig: unknown; readonly idle_default
 type NodLine = PoseLine & {readonly on?: readonly string[]; readonly listen?: string};
 
 /** The pose drawn for a character at frame f: held from its latest line, or its default between lines when idle_default. */
-export const poseShown = (lines: readonly PoseLine[], who: string, f: number, rig: PoseRig, idleDefault?: boolean) =>
-	idleDefault && !lines.some((l) => l.speaker === who && f >= l.from && f < l.to)
-		? {pose: rig.default_pose, since: -1}
-		: poseAt(lines, who, f, rig.default_pose);
+export const poseShown = (lines: readonly PoseLine[], who: string, f: number, rig: PoseRig, idleDefault?: boolean) => {
+	if (lines.some((l) => l.speaker === who && f >= l.from && f < l.to)) return poseAt(lines, who, f, rig.default_pose);
+	// before the first line, its listener pose already shows
+	const rest = ([...lines].reverse().find((l) => l.from <= f) ?? lines[0])?.rest?.[who];
+	if (rest) return {pose: rest, since: -1};
+	return idleDefault ? {pose: rig.default_pose, since: -1} : poseAt(lines, who, f, rig.default_pose);
+};
 
 /** The objects held at frame f by the characters in `on`, from the poses really on screen. */
 export const heldAt = (lines: readonly PoseLine[], f: number,
@@ -249,7 +254,7 @@ export const nodAt = (lines: readonly NodLine[], f: number, who: string, cast: R
 	const start = line.to - lead;
 	if (lines.some((l) => l.speaker === who && l.from < start + len && l.to > start)) return null;
 	const {pose} = poseShown(lines, who, start, rig, me.idle_default);
-	if (pose === 'sad' || rig.poses[pose]?.flap?.length) return null;
+	if (pose.startsWith('sad') || rig.poses[pose]?.flap?.length) return null;
 	const seen = (g: number) => seenAt(lines, g, who, cast, rig);
 	const settle = Math.round(NOD.settle * fps);
 	for (let g = start - settle + 1; g <= start + len + settle; g++) if (g > 0 && seen(g) !== seen(g - 1)) return null;

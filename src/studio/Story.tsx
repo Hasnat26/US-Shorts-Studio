@@ -1,6 +1,6 @@
 import React from 'react';
 import {AbsoluteFill, Audio, staticFile, useCurrentFrame} from 'remotion';
-import {Backdrop, sceneLight, scenesOf} from '../components/Backdrop';
+import {Backdrop, sceneLight, scenesOf, Thrown} from '../components/Backdrop';
 import {Lit} from '../components/Lit';
 import {captionBox, Captions} from '../components/Caption';
 import {captionParts} from '../lib/readAlong';
@@ -97,6 +97,7 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
       <Lit matrix={sceneLight(scenes, frame)} id="actor-light">
         {shadows}
         {actors}
+        <Thrown scenes={scenes} frame={frame} layout={layout} />
       </Lit>
     </AbsoluteFill>
     <Captions lines={captions} layout={layout} />

@@ -186,6 +186,14 @@ def shows_errors(data, cast, library=None):
         enter = shot.get("enter", {})
         if not isinstance(enter, dict) or any(k not in objects or v not in MOTIONS for k, v in enter.items()):
             errors.append(f"{where}: enter is {{one of the shot's objects: {' or '.join(MOTIONS)}}}.")
+        rest = shot.get("rest", {})
+        if not isinstance(rest, dict) or any(k not in cast or not isinstance(v, str) for k, v in rest.items()):
+            errors.append(f"{where}: rest is {{cast member: pose it shows while another speaks}}.")
+        start = shot.get("from", {})
+        if not isinstance(start, dict) or any(
+                k not in objects or not (isinstance(v, list) and len(v) == 2 and all(type(n) in (int, float) for n in v))
+                for k, v in start.items()):
+            errors.append(f"{where}: from is {{one of the shot's objects: [cx, bottom] it is handed over from}}.")
         on = shot.get("on")
         if on is not None:
             if not isinstance(on, list) or not 1 <= len(on) <= MAX_ON_SCREEN or any(o not in cast for o in on):
@@ -303,8 +311,9 @@ def held_by_line(data, cast):
         for who in data["shows"][line[0]].get("on") or list(cast):
             if who not in rigs:
                 continue
+            rest = None if who == speaker else data["shows"][line[0]].get("rest", {}).get(who)
             idle = who != speaker and cast[who].get("idle_default")
-            pose = (None if idle else last.get(who)) or rigs[who]["default_pose"]
+            pose = rest or (None if idle else last.get(who)) or rigs[who]["default_pose"]
             held.add(rigs[who]["poses"].get(pose, {}).get("holds"))
         held.discard(None)
     return out
@@ -362,6 +371,8 @@ def add_shots(timeline, shows, cast, library, staged):
             item["listen"] = shot["listen"]
         if "move" in shot:
             item["move"] = shot["move"]
+        if "rest" in shot:
+            item["rest"] = shot["rest"]
         item["props"], drawn = [], set()
         for thing in shot.get("objects", []):
             if object_kind(thing, shot, cast, library)[0] == "prop":
@@ -373,6 +384,8 @@ def add_shots(timeline, shows, cast, library, staged):
                         "width": p["width"], "float": bool(p.get("float")), "objects": p["objects"]}
                 if p.get("shadow") is False:  # a thing in the sky, such as a rainbow, casts none
                     prop["shadow"] = False
+                if thing in shot.get("from", {}):
+                    prop["from"] = dict(zip(("cx", "bottom"), shot["from"][thing]))
                 if thing in shot.get("enter", {}):
                     prop.update(enter=shot["enter"][thing], flying=staged[p["name"] + ":flying"],
                                 flyingWidth=p.get("flying_width", p["width"]))
