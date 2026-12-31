@@ -153,6 +153,22 @@ def judge(seg, old, frames):
     return "unlocked", f"had passed, but {diff} of {len(frames)} frames changed", {}
 
 
+def known(seg, before):
+    """What the last run knew about a segment's frames and lines, also when a fix moved the cuts. A FAIL on
+    any of those lines stays; a PASS stays only if all of them had it."""
+    shared = [s for s in before["segments"] if set(s["lines"]) & set(seg["lines"])] if before else []
+    if not shared:
+        return None
+    manual = {}
+    for check in {k for s in shared for k in s["manual"]}:
+        got = [s["manual"].get(check) for s in shared]
+        bad = [v for v in got if v and v["status"] == "FAIL"]
+        if bad or all(got):
+            manual[check] = bad[0] if bad else got[0]
+    return {"hashes": before["hashes"][seg["from"]:seg["to"] + 1], "manual": manual,
+            "auto_fail": [a for s in shared for a in s.get("auto_fail", [])]}
+
+
 def failed(seg):
     return bool(seg.get("auto_fail")) or any(v["status"] == "FAIL" for v in seg["manual"].values())
 
@@ -168,19 +184,20 @@ def build(folder, props_path, runs):
     number = before["run"] + 1 if before else 1
     work = Path(runs) / f"r{number}"
     work.mkdir(parents=True, exist_ok=True)
-    olds = {s["id"]: s for s in before["segments"]} if before else {}
+    files = {(s["from"], s["to"]): s["file"] for s in before["segments"]} if before else {}
     segs, unlocks = segments(timeline, props["cast"]), []
     for seg in segs:
-        old = olds.get(seg["id"])
+        old = known(seg, before)
         # every segment is rendered again, so a fix that reaches a passed line cannot go unnoticed
         # shortcut: about a minute for a Short; a long episode will want to skip segments with unchanged inputs
         fresh = work / f"{seg['from']:05d}.mp4"
         render_range(props_path, seg, fresh)
         frames = hashes(fresh)
         seg["status"], seg["why"], seg["manual"] = judge(seg, old, frames)
-        if old and frames == old["hashes"]:
+        kept = files.get((seg["from"], seg["to"]))
+        if kept and old and frames == old["hashes"]:
             fresh.unlink()
-            fresh = Path(old["file"])
+            fresh = Path(kept)
         seg["file"], seg["hashes"] = str(fresh), frames
         if seg["status"] == "unlocked":
             unlocks.append({"run": number, "segment": seg["id"], "why": seg["why"]})

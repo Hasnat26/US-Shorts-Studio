@@ -64,6 +64,18 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(qc.judge(seg([]), seg(["x"], P5="FAIL"), ["z"])[0], "re-rendered")
 
 
+class MovedCutTests(unittest.TestCase):
+    def test_a_fail_survives_when_a_fix_moves_the_cuts(self):
+        joined = {**seg([], Q4="FAIL", P5="PASS"), "lines": ["yes", "thanks"]}
+        before = {"segments": [joined], "hashes": ["x", "y", "z"]}
+        now = qc.known({"lines": ["yes"], "from": 0, "to": 1}, before)
+        self.assertEqual((now["hashes"], now["manual"]["Q4"]["status"]), (["x", "y"], "FAIL"))
+
+    def test_a_pass_needs_every_joined_line_to_have_passed(self):
+        before = {"segments": [{**seg([], P5="PASS"), "lines": ["a"]}, {**seg([]), "lines": ["b"]}], "hashes": ["x", "y"]}
+        self.assertEqual(qc.known({"lines": ["a", "b"], "from": 0, "to": 1}, before)["manual"], {})
+
+
 class GateTests(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
