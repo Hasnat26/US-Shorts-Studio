@@ -5,9 +5,16 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import qc  # noqa: E402
+
+try:
+    import make_episode_audio as audio
+    import numpy as np
+except ImportError:
+    audio = None
 
 CAST = {"pip": {"rig": {"poses": {"holding": {"holds": "ball"}, "standing": {}}}}, "mimi": {"rig": {"poses": {}}}}
 BALL = {"src": "props/ball.png", "cx": 400, "bottom": 1400}
@@ -108,6 +115,22 @@ class SpliceTests(unittest.TestCase):
             run("-f", "lavfi", "-i", "sine=duration=1.5", str(d / "a.wav"))
             qc.splice([d / "1.mp4", d / "2.mp4"], d / "a.wav", d / "out.mp4", 2.0)
             self.assertEqual(qc.hashes(d / "out.mp4"), qc.hashes(d / "1.mp4") + qc.hashes(d / "2.mp4"))
+
+
+@unittest.skipIf(audio is None, "needs numpy and soundfile")
+class KeptVoiceTests(unittest.TestCase):
+    def test_a_line_is_voiced_once_until_its_words_change(self):
+        said = []
+
+        def render(text, who, say=None):
+            said.append(text)
+            return np.full(4, len(said), dtype=np.float32), [[0.0, 0.1, "a"]]
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(audio, "render", render):
+            first, again = audio.kept(d, "Hi.", "pip"), audio.kept(d, "Hi.", "pip")
+            audio.kept(d, "Bye.", "pip")
+        self.assertEqual(said, ["Hi.", "Bye."])
+        self.assertEqual((first[0].tolist(), first[1]), (again[0].tolist(), again[1]))
 
 
 class CheckListTests(unittest.TestCase):

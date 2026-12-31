@@ -9,6 +9,7 @@ Voices: scripts/private/voices.py if it exists (your own cast), otherwise script
 
 Run: .venv-voice\\Scripts\\python scripts\\make_episode_audio.py src/demo
 """
+import hashlib
 import json
 import os
 import sys
@@ -76,6 +77,23 @@ def render(text: str, who: str, say=None):
     return a[start:end], clip_phones(phones, start / RATE, (end - start) / RATE)
 
 
+def kept(folder, text: str, who: str, say=None):
+    """render(), once per line: Kokoro does not give the same clip twice, and a new clip would move every
+    frame after it. The clip is kept while the words, the direction and the voice stay the same.
+    Delete the folder to voice everything again (for example after changing the voice code)."""
+    settings = os.environ.get("STUDIO_VOICES_FILE")
+    voice = json.loads(Path(settings).read_text(encoding="utf-8")).get(who) if settings else None
+    key = hashlib.sha1(json.dumps([text, who, say, voice], sort_keys=True).encode()).hexdigest()
+    clip = Path(folder) / f"{key}.npz"
+    if clip.is_file():
+        with np.load(clip) as saved:
+            return saved["audio"], json.loads(str(saved["phones"]))
+    a, phones = render(text, who, say)
+    clip.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(clip, audio=a, phones=json.dumps(phones))
+    return a, phones
+
+
 def trim_bounds(a: np.ndarray, margin_s: float = 0.06):
     """Where the line's sound starts and ends, keeping a short margin: the silence Kokoro leaves is cut."""
     loud = np.flatnonzero(np.abs(a) > 0.03)
@@ -107,7 +125,7 @@ def main(scene: str):
     script = json.loads((scene_dir / "script.json").read_text(encoding="utf-8"))
     clips, t, items = [], START_S, []
     for lid, who, text, caption, pause, *_ in script["lines"]:  # optional 6th item: pose, 7th: background
-        a, phones = render(text, who, script.get("shows", {}).get(lid, {}).get("say"))
+        a, phones = kept(scene_dir / "voice", text, who, script.get("shows", {}).get(lid, {}).get("say"))
         start_f = round(t * FPS)
         dur_f = int(np.ceil(len(a) / RATE * FPS))
         item = {"id": lid, "speaker": who, "text": text, "caption": caption,
