@@ -76,6 +76,14 @@ class MovedCutTests(unittest.TestCase):
         self.assertEqual(qc.known({"lines": ["a", "b"], "from": 0, "to": 1}, before)["manual"], {})
 
 
+class KeptCutTests(unittest.TestCase):
+    def test_a_rerun_joins_but_never_splits(self):
+        new = [{"lines": [n], "from": i * 10, "to": i * 10 + 9, "id": n} for i, n in enumerate("abc")]
+        before = {"segments": [{"lines": ["a", "b"]}, {"lines": ["c"]}]}
+        self.assertEqual([(s["id"], s["from"], s["to"]) for s in qc.keep_cuts(new, before)],
+                         [("a+b", 0, 19), ("c", 20, 29)])
+
+
 class GateTests(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())

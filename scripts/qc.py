@@ -72,6 +72,22 @@ def segments(timeline, cast):
     return groups
 
 
+def keep_cuts(segs, before):
+    """A re-run may join segments but never splits one: the same frames encoded as a shorter segment give
+    other bytes, so a new cut would look like a change. Cuts are remembered by line, not by frame."""
+    if not before:
+        return segs
+    starts = {s["lines"][0] for s in before["segments"]}
+    kept = segs[:1]
+    for s in segs[1:]:
+        if s["lines"][0] in starts:
+            kept.append(s)
+        else:
+            lines = kept[-1]["lines"] + s["lines"]
+            kept[-1] = {"lines": lines, "from": kept[-1]["from"], "to": s["to"], "id": "+".join(lines)}
+    return kept
+
+
 def hashes(video):
     out = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(video), "-map", "0:v:0", "-f", "framemd5", "-"],
                                   text=True)
@@ -185,7 +201,7 @@ def build(folder, props_path, runs):
     work = Path(runs) / f"r{number}"
     work.mkdir(parents=True, exist_ok=True)
     files = {(s["from"], s["to"]): s["file"] for s in before["segments"]} if before else {}
-    segs, unlocks = segments(timeline, props["cast"]), []
+    segs, unlocks = keep_cuts(segments(timeline, props["cast"]), before), []
     for seg in segs:
         old = known(seg, before)
         # every segment is rendered again, so a fix that reaches a passed line cannot go unnoticed
