@@ -72,9 +72,10 @@ line, give its shot `"move": "plain"`. Changing it needs a new approval.
 
 ## Scene light
 
-At night and in cloudy shots, characters, props and their shadows take the background's colour: soft blue at
-night (weaker than on the painting, so eyes and mouths stay readable), soft grey under cloud. Day shots are
-not touched. Rain and storm tint only the painting. The values are in `src/lib/light.ts`.
+At night and under cloud, rain or storm, characters, props and their shadows take the background's colour:
+soft blue at night (weaker than on the painting, so eyes and mouths stay readable), grey under cloud and
+rain, darker in a storm. They brighten with the storm's soft flash. Clear day shots are not touched. The
+values are in `src/lib/light.ts`.
 
 ## Weather sounds
 

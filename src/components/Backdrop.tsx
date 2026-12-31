@@ -1,7 +1,7 @@
 import React from 'react';
 import {AbsoluteFill, Img, staticFile} from 'remotion';
 import {drift, layoutOf, propShadow, rainDrop, type Layout} from '../lib/layout';
-import {css, fadeLight, lightOf, NIGHT, TINTS, type Light} from '../lib/light';
+import {colorMatrix, css, fadeFlash, fadeLight, FLASH_RGB, flashAt, lightOf, NIGHT, TINTS} from '../lib/light';
 import {Lit} from './Lit';
 import {Shadow} from './Shadow';
 
@@ -87,7 +87,7 @@ const Painting: React.FC<{src: string; local: number; index: number; motion: boo
  */
 const Weather: React.FC<{weather?: string; time?: string; frame: number; layout: Layout}> = ({weather, time, frame, layout}) => {
 	const fill = (backgroundColor: string, extra?: React.CSSProperties) => <AbsoluteFill style={{backgroundColor, ...extra}} />;
-	const flash = weather === 'storm' ? Math.max(0, 1 - Math.abs((frame % 120) - 40) / 12) * 0.28 : 0;
+	const flash = flashAt(weather, frame);
 	return (
 		<AbsoluteFill>
 			{time === 'night' ? fill(`rgb(${NIGHT.rgb.join(',')})`, {mixBlendMode: 'multiply', opacity: NIGHT.a}) : null}
@@ -100,7 +100,7 @@ const Weather: React.FC<{weather?: string; time?: string; frame: number; layout:
 					})}
 				</svg>
 			) : null}
-			{flash ? fill('#FFF8E1', {opacity: flash}) : null}
+			{flash ? fill(`rgb(${FLASH_RGB.join(',')})`, {opacity: flash}) : null}
 		</AbsoluteFill>
 	);
 };
@@ -118,10 +118,13 @@ const sceneAt = (scenes: readonly Scene[], frame: number) => {
 	return {first, scene, before, fade};
 };
 
-/** The light on characters and props at a frame, or null by day (see lightOf). */
-export const sceneLight = (scenes: readonly Scene[], frame: number): Light | null => {
+/** The colour matrix for characters and props at a frame, or null on a clear day (see light.ts). */
+export const sceneLight = (scenes: readonly Scene[], frame: number): string | null => {
 	const {scene, before, fade} = sceneAt(scenes, frame);
-	return fadeLight(before ? lightOf(before.weather, before.time) : null, lightOf(scene.weather, scene.time), fade);
+	return colorMatrix(
+		fadeLight(before ? lightOf(before.weather, before.time) : null, lightOf(scene.weather, scene.time), fade),
+		fadeFlash(flashAt(before?.weather, frame), flashAt(scene.weather, frame), fade),
+	);
 };
 
 /**
@@ -138,7 +141,7 @@ export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion
 			<AbsoluteFill style={{opacity: fade}}>
 				<Weather weather={scene.weather} time={scene.time} frame={frame} layout={layout} />
 			</AbsoluteFill>
-			<Lit light={sceneLight(scenes, frame)} id="prop-light">
+			<Lit matrix={sceneLight(scenes, frame)} id="prop-light">
 			{(scene.props ?? []).map((p) => {
 				const at = propAt(p, frame - scene.from, frame, layout);
 				const shade = propShadow(p, at, p.bottom);

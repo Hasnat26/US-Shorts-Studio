@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {fadeLight, lightOf} from '../src/lib/light.ts';
+import {colorMatrix, fadeFlash, fadeLight, flashAt, lightOf} from '../src/lib/light.ts';
 import {captionParts} from '../src/lib/readAlong.ts';
 import {drift, layoutOf, lineCamera, onScreen, rainDrop} from '../src/lib/layout.ts';
 import {framePlace, groundOf, HOP, hopAt, idleMotion, flippedAt, mirrorX, moveAt, nodAt, posePlace, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
@@ -336,7 +336,7 @@ test('no move for a plain shot, a flapping pose, a nod or a turn', () => {
 test('day has no light setting at all, so nothing on screen changes', () => {
 	assert.equal(lightOf('clear', 'day'), null);
 	assert.equal(lightOf(undefined, undefined), null);
-	assert.equal(lightOf('rain', 'day'), null); // rain and storm are left as they are
+	assert.equal(colorMatrix(null, 0), null);
 	assert.equal(fadeLight(null, null, 0.5), null);
 });
 
@@ -357,4 +357,43 @@ test('the light fades in with the background, and follows it back to day', () =>
 	assert.equal(fadeLight(null, night, 1), night);
 	assert.deepEqual(fadeLight(night, null, 0.5), night); // the background keeps the old look until the fade ends
 	assert.equal(fadeLight(night, null, 1), null);
+});
+
+// what a multiply layer of rgb at opacity a leaves of each channel
+const kept = (rgb: number[], a: number) => rgb.map((c) => 1 - a + (a * c) / 255);
+const close = (x: readonly number[], y: readonly number[]) => x.every((v, i) => Math.abs(v - y[i]) < 1e-9);
+
+test('rain and storm give the background layer\'s own light; day, night and cloudy are as before', () => {
+	assert.ok(close(lightOf('rain', 'day')!, kept([95, 115, 150], 0.38)));
+	assert.ok(close(lightOf('storm', 'day')!, kept([70, 80, 125], 0.5)));
+	assert.equal(lightOf('clear', 'day'), null);
+	assert.ok(close(lightOf('clear', 'night')!, kept([70, 90, 160], 0.85 * 0.65)));
+	assert.ok(close(lightOf('cloudy', 'day')!, kept([120, 135, 160], 0.3)));
+	const night = lightOf('clear', 'night')!;
+	assert.ok(close(lightOf('cloudy', 'night')!, lightOf('cloudy', 'day')!.map((v, i) => v * night[i])));
+	// eyes and mouths stay readable even in a storm at night
+	for (const w of ['rain', 'storm']) assert.ok(lightOf(w, 'night')!.every((v, i) => v >= 0.5 && v < night[i]), w);
+});
+
+test('the storm flash is the background\'s: every 4 seconds, frames 29 to 51, soft, and only in a storm', () => {
+	for (let f = 0; f < 240; f++) {
+		const lit = f % 120 > 28 && f % 120 < 52;
+		assert.equal(flashAt('storm', f) > 0, lit, String(f));
+		assert.equal(flashAt('rain', f), 0);
+		assert.equal(flashAt(undefined, f), 0);
+	}
+	assert.equal(flashAt('storm', 160), 0.28);
+	assert.equal(fadeFlash(0, 0.28, 0.5), 0.14); // fades in with the weather
+	assert.equal(fadeFlash(0.28, 0, 0.5), 0.28);
+	assert.equal(fadeFlash(0.28, 0, 1), 0);
+});
+
+test('the colour matrix multiplies by the light, then lifts toward the flash colour', () => {
+	const light = lightOf('storm', 'day')!;
+	const plain = colorMatrix(light, 0)!.split(/\s+/).map(Number);
+	assert.deepEqual([plain[0], plain[6], plain[12], plain[4], plain[9], plain[14]], [...light, 0, 0, 0]);
+	const lit = colorMatrix(light, 0.28)!.split(/\s+/).map(Number);
+	assert.ok(close([lit[0], lit[6], lit[12]], light.map((v) => v * 0.72)));
+	assert.ok(close([lit[4], lit[9], lit[14]], [255, 248, 225].map((c) => (0.28 * c) / 255)));
+	assert.equal(lit[18], 1); // transparency is left alone
 });
