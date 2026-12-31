@@ -15,15 +15,26 @@ except ImportError:
 RED = (220, 40, 30)
 
 
+def at(size, x=100):
+    return [(size, x, 100)]
+
+
 class ProblemTests(unittest.TestCase):
     def test_one_copy_of_one_size_passes(self):
-        self.assertEqual(check_prop.problems([[150], [154], [148]]), {})
+        self.assertEqual(check_prop.problems([at(150), at(154), at(148)]), {})
 
     def test_held_copy_more_than_a_tenth_smaller_fails(self):
-        self.assertEqual(list(check_prop.problems([[150]] * 3 + [[58]]).values()), [[3]])
+        self.assertEqual(list(check_prop.problems([at(150)] * 3 + [at(58)]).values()), [[3]])
 
     def test_missing_and_doubled_copies_fail(self):
-        self.assertEqual(list(check_prop.problems([[150], [], [150, 150]]).values()), [[1], [2]])
+        self.assertEqual(list(check_prop.problems([at(150), [], at(150) * 2]).values()), [[1], [2]])
+
+    def test_a_frame_the_story_leaves_empty_is_not_a_missing_copy(self):
+        self.assertEqual(check_prop.problems([at(150), []], [1, 0]), {})
+
+    def test_a_jump_fails_and_a_glide_passes(self):
+        self.assertEqual(check_prop.problems([at(150, 100), at(150, 140), at(150, 180)]), {})
+        self.assertEqual(check_prop.problems([at(150, 100), at(150, 300)]), {"jumped": [1]})
 
 
 @unittest.skipIf(np is None, "needs numpy and scipy")
@@ -33,7 +44,7 @@ class CopiesTests(unittest.TestCase):
         frame[50:90, 20:60] = RED
         frame[200:240, 100:140] = RED
         frame[300:360, 200:260] = (232, 120, 40)  # orange, such as caption text
-        self.assertEqual(check_prop.copies(frame, RED), [40, 40])
+        self.assertEqual(check_prop.copies(frame, RED), [(40, 40, 70), (40, 120, 220)])
 
 
 if __name__ == "__main__":
