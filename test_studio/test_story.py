@@ -128,6 +128,13 @@ class AssetTableTests(unittest.TestCase):
 
 
 class PropTests(unittest.TestCase):
+    def test_a_second_place_takes_the_size_of_the_first_and_may_not_differ(self):
+        ball = {"name": "ball", "file": "props/ball.png", "width": 150}
+        other = {"name": "ball-by-mimi", "file": "props/ball.png"}
+        self.assertEqual(story.one_size([ball, other])[1]["width"], 150)
+        with self.assertRaisesRegex(ValueError, "write it once"):
+            story.one_size([ball, {**other, "width": 90}])
+
     def test_two_names_for_one_prop_draw_it_once(self):
         lib = {**LIB, "props": [{**LIB["props"][0], "objects": ["red ball", "ball"]}]}
         data = draft(("A red ball.", shot(objects=["red ball", "ball"])))
