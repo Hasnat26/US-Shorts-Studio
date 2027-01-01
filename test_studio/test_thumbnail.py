@@ -42,6 +42,13 @@ class ThumbnailTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "3 words"):
             thumbnail.words_for({}, "one two three four")
 
+    def test_a_pose_that_holds_the_story_object_is_used_and_the_object_not_drawn_again(self):
+        given = props()
+        given["cast"]["pip"]["rig"] = {**RIG, "poses": {**RIG["poses"], "sad-holding": {**POSE, "holds": "sprout"},
+                                                      "holding": {**POSE, "holds": "sprout"}}}
+        shot = thumbnail.plan(given, TITLE, ["SPROUT"], 1)[0]
+        self.assertEqual((shot["pose"], shot["thing"]), ("holding", None))
+
     def test_the_named_object_and_clear_emotions_are_chosen(self):
         shots = thumbnail.plan(props(), TITLE, ["MY", "STRAWBERRY!"], 3)
         self.assertEqual({s["hero"] for s in shots}, {"pip"})

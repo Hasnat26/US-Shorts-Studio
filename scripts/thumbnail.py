@@ -52,6 +52,13 @@ def plan(props, meta, words, count):
     rank = lambda p: (EMOTIONS.index(p) if p in EMOTIONS else len(EMOTIONS))
     order = sorted((p for p in poses if rank(p) < len(EMOTIONS)), key=rank)
     order = order or list(poses)
+    # a pose that already holds the story object shows it in the paws: use that, and draw no second one
+    if thing:
+        named_thing = set(story.tokens(Path(thing).stem.replace("-", " ")))
+        held = [p for p in poses if not p.startswith("sad") and story.tokens(poses[p].get("holds", ""))
+                and set(story.tokens(poses[p]["holds"])) <= named_thing]
+        if held:
+            order, thing = held, None
     bg = scenes[-1].get("bg") or props["background"]
     return [{"hero": hero, "pose": order[n % len(order)], "thing": thing, "bg": bg} for n in range(count)]
 

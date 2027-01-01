@@ -1,6 +1,6 @@
 import React from 'react';
 import {AbsoluteFill, Audio, staticFile, useCurrentFrame} from 'remotion';
-import {Backdrop, sceneLight, scenesOf} from '../components/Backdrop';
+import {Backdrop, sceneLight, scenesOf, Thrown} from '../components/Backdrop';
 import {Lit} from '../components/Lit';
 import {captionBox, Captions} from '../components/Caption';
 import {captionParts} from '../lib/readAlong';
@@ -13,7 +13,7 @@ import {bob} from '../lib/motion';
 import {blinkSeeded} from '../lib/blink';
 import {episode, type Timeline} from '../lib/episode';
 import {Shadow} from '../components/Shadow';
-import {flapFrame, groundOf, hopAt, idleMotion, moveAt, nodAt, poseShown, posePlace, shadowLine, shadowOf, flippedAt, mirrorX, type MouthShape, type PoseRig} from '../lib/poseRig';
+import {flapFrame, groundOf, hopAt, idleMotion, moveAt, nodAt, poseShown, posePlace, shadowLine, shadowOf, flippedAt, mirrorX, heldAt, type MouthShape, type PoseRig} from '../lib/poseRig';
 
 type CastEntry = {
   rig: Rig | PoseRig; cx: number; bottom: number; width: number;
@@ -75,7 +75,8 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
     const y = c.bottom + dy;
     const air = hopAt(frame - since);
     const place = posePlace(c.rig, pose, c.cx, y, c.width, air);
-    const flip = flippedAt(timeline.lines, frame, id, cast, c.rig.poses[pose]?.faces);
+    // before the first line everyone is already turned as on it, so nobody mirror-flips as the video starts
+    const flip = flippedAt(timeline.lines, Math.max(frame, timeline.lines[0]?.from ?? 0), id, cast, c.rig.poses[pose]?.faces);
     const shade = shadowOf(c.rig, place, shadowLine(c.rig, c.bottom, ground), flip ? mirrorX(c.rig, place) : undefined);
     if (shade) shadows.push(<Shadow key={id} at={shade} />);
     return <PosePuppet key={id} rig={c.rig} pose={pose} frame={shown}
@@ -92,10 +93,12 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
   const moves = [jolt ? `translate(${jolt}px, ${jolt * 0.6}px)` : '', cam ? cam.transform : ''].join(' ').trim();
   return <AbsoluteFill style={{backgroundColor: '#F7F1E1'}}>
     <AbsoluteFill style={moves ? {transformOrigin: '0 0', transform: moves} : undefined}>
-      <Backdrop scenes={scenes} frame={frame} motion={backgroundMotion} layout={layout} />
+      <Backdrop scenes={scenes} frame={frame} motion={backgroundMotion} layout={layout}
+        held={heldAt(timeline.lines, frame, cast, on)} />
       <Lit matrix={sceneLight(scenes, frame)} id="actor-light">
         {shadows}
         {actors}
+        <Thrown scenes={scenes} frame={frame} layout={layout} />
       </Lit>
     </AbsoluteFill>
     <Captions lines={captions} layout={layout} />

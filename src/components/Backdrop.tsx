@@ -1,5 +1,6 @@
 import React from 'react';
 import {AbsoluteFill, Img, staticFile} from 'remotion';
+import {TOSS} from '../lib/poseRig';
 import {drift, layoutOf, propShadow, rainDrop, type Layout} from '../lib/layout';
 import {colorMatrix, css, fadeFlash, fadeLight, FLASH_RGB, flashAt, lightOf, NIGHT, TINTS} from '../lib/light';
 import {Lit} from './Lit';
@@ -10,6 +11,12 @@ export type Prop = {
 	readonly src: string; readonly cx: number; readonly bottom: number; readonly width: number; readonly float?: boolean; readonly shadow?: boolean;
 	/** "glide-right": comes in from the upper right with its `flying` picture, then lands */
 	readonly enter?: string; readonly flying?: string; readonly flyingWidth?: number;
+	/** its library names; not drawn while someone holds one of them */
+	readonly objects?: readonly string[];
+	/** handed over: it travels from here to its place when its scene starts */
+	readonly from?: {readonly cx: number; readonly bottom: number};
+	/** sideways swing of that path in pixels, negative is left */
+	readonly bend?: number;
 };
 
 const GLIDE = 45; // frames in the air (1.5 s)
@@ -20,6 +27,14 @@ const propAt = (p: Prop, local: number, frame: number, L: Layout) => {
 	const from = L.width + 200; // just past the right edge
 	const bob = p.float ? 14 * Math.sin((2 * Math.PI * frame) / 60) : 0;
 	const rest = {src: p.src, cx: p.cx, bottom: p.bottom - bob, width: p.width, tilt: 0};
+	if (p.from && local < TOSS) {
+		const t = Math.max(0, local) / TOSS;
+		const e = t * t * (3 - 2 * t);
+		// bend swings the path to one side, out early and back late, to go around a face
+		const s = Math.sin(Math.PI * t);
+		return {...rest, cx: p.from.cx + (p.cx - p.from.cx) * e + (p.bend ?? 0) * (1 - (1 - s) ** 2.5),
+			bottom: p.from.bottom + (p.bottom - p.from.bottom) * e - 60 * s};
+	}
 	if (p.enter !== 'glide-right' || !p.flying) return rest;
 	if (local >= GLIDE) {
 		const hop = local < GLIDE + HOP ? 18 * Math.sin((Math.PI * (local - GLIDE)) / HOP) : 0;
@@ -127,12 +142,47 @@ export const sceneLight = (scenes: readonly Scene[], frame: number): string | nu
 	);
 };
 
+const inFlight = (p: Prop, local: number) => !!p.from && local < TOSS;
+const isHeld = (p: Prop, held: readonly string[]) => !!p.objects?.some((o) => held.includes(o));
+
+const PropView: React.FC<{p: Prop; local: number; frame: number; layout: Layout}> = ({p, local, frame, layout}) => {
+	const at = propAt(p, local, frame, layout);
+	const shade = inFlight(p, local) ? null : propShadow(p, at, p.bottom);
+	return (
+		<>
+			{shade ? <Shadow at={shade} /> : null}
+			<Img
+				src={staticFile(at.src)}
+				style={{
+					position: 'absolute',
+					left: at.cx - at.width / 2,
+					bottom: layout.height - at.bottom,
+					width: at.width,
+					transform: at.tilt ? `rotate(${at.tilt}deg)` : undefined,
+				}}
+			/>
+		</>
+	);
+};
+
+/** Props on their way from a paw: drawn in front of the characters, so the hand-over is seen. */
+export const Thrown: React.FC<{scenes: readonly Scene[]; frame: number; layout?: Layout}> = ({scenes, frame, layout = layoutOf()}) => {
+	const {scene} = sceneAt(scenes, frame);
+	return (
+		<AbsoluteFill>
+			{(scene.props ?? []).filter((p) => inFlight(p, frame - scene.from)).map((p) => (
+				<PropView key={p.src} p={p} local={frame - scene.from} frame={frame} layout={layout} />
+			))}
+		</AbsoluteFill>
+	);
+};
+
 /**
  * The background of a Story: the current place, cutting to the next as its line starts. (A crossfade
  * showed both paintings at once.) Weather that changes over the same painting fades in. Clean images
  * only: no blur or watercolour filter.
  */
-export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion?: boolean; layout?: Layout}> = ({scenes, frame, motion = true, layout = layoutOf()}) => {
+export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion?: boolean; layout?: Layout; held?: readonly string[]}> = ({scenes, frame, motion = true, layout = layoutOf(), held = []}) => {
 	const {first, scene, before, fade} = sceneAt(scenes, frame);
 	return (
 		<AbsoluteFill>
@@ -142,25 +192,9 @@ export const Backdrop: React.FC<{scenes: readonly Scene[]; frame: number; motion
 				<Weather weather={scene.weather} time={scene.time} frame={frame} layout={layout} />
 			</AbsoluteFill>
 			<Lit matrix={sceneLight(scenes, frame)} id="prop-light">
-			{(scene.props ?? []).map((p) => {
-				const at = propAt(p, frame - scene.from, frame, layout);
-				const shade = propShadow(p, at, p.bottom);
-				return (
-					<React.Fragment key={p.src}>
-					{shade ? <Shadow at={shade} /> : null}
-					<Img
-						src={staticFile(at.src)}
-						style={{
-							position: 'absolute',
-							left: at.cx - at.width / 2,
-							bottom: layout.height - at.bottom,
-							width: at.width,
-							transform: at.tilt ? `rotate(${at.tilt}deg)` : undefined,
-						}}
-					/>
-					</React.Fragment>
-				);
-			})}
+			{(scene.props ?? []).filter((p) => !inFlight(p, frame - scene.from) && !isHeld(p, held)).map((p) => (
+				<PropView key={p.src} p={p} local={frame - scene.from} frame={frame} layout={layout} />
+			))}
 			</Lit>
 		</AbsoluteFill>
 	);

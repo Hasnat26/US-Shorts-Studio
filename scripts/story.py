@@ -186,6 +186,14 @@ def shows_errors(data, cast, library=None):
         enter = shot.get("enter", {})
         if not isinstance(enter, dict) or any(k not in objects or v not in MOTIONS for k, v in enter.items()):
             errors.append(f"{where}: enter is {{one of the shot's objects: {' or '.join(MOTIONS)}}}.")
+        rest = shot.get("rest", {})
+        if not isinstance(rest, dict) or any(k not in cast or not isinstance(v, str) for k, v in rest.items()):
+            errors.append(f"{where}: rest is {{cast member: pose it shows while another speaks}}.")
+        start = shot.get("from", {})
+        if not isinstance(start, dict) or any(
+                k not in objects or not (isinstance(v, list) and len(v) == 2 and all(type(n) in (int, float) for n in v))
+                for k, v in start.items()):
+            errors.append(f"{where}: from is {{one of the shot's objects: [cx, bottom] it is handed over from}}.")
         on = shot.get("on")
         if on is not None:
             if not isinstance(on, list) or not 1 <= len(on) <= MAX_ON_SCREEN or any(o not in cast for o in on):
@@ -285,16 +293,45 @@ def object_kind(name, shot, cast, library):
     return "prop", "reuse" if prop_for(name, library) else "new"
 
 
+def held_by_line(data, cast):
+    """{line id: objects painted into the pose of someone on screen}. The pose rules are Story.tsx's."""
+    rigs = {}
+    for name, c in cast.items():
+        rig = c.get("rig") if isinstance(c, dict) else None
+        if isinstance(rig, dict) and "pose_rig" in rig:
+            try:
+                rigs[name] = json.loads((ROOT / rig["pose_rig"]).read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError):  # render and validate report a broken rig
+                pass
+    out, last = {}, {}
+    for line in data["lines"]:
+        speaker = line[1]
+        last[speaker] = line[5] if len(line) > 5 and line[5] else None
+        held = out[line[0]] = set()
+        for who in data["shows"][line[0]].get("on") or list(cast):
+            if who not in rigs:
+                continue
+            rest = None if who == speaker else data["shows"][line[0]].get("rest", {}).get(who)
+            idle = who != speaker and cast[who].get("idle_default")
+            pose = rest or (None if idle else last.get(who)) or rigs[who]["default_pose"]
+            held.add(rigs[who]["poses"].get(pose, {}).get("holds"))
+        held.discard(None)
+    return out
+
+
 def asset_table(data, cast, library=None):
     """One row per thing to show: kind, item, status (reuse, variant or new) and the lines that need it."""
     library = library or load_library()
     rows = {}
+    held = held_by_line(data, cast)
     for n, line in enumerate(data["lines"], 1):
         shot = data["shows"][line[0]]
         name = f"{shot['setting']} {shot['weather']} {shot['time']}"
         found = [("background", name, background_for(shot, library)[1])]
         for thing in shot.get("objects", []):
             kind, status = object_kind(thing, shot, cast, library)
+            if thing in held[line[0]]:
+                kind, status = "held in paw", "reuse"
             found.append((kind, thing, status))
             if thing in shot.get("enter", {}):
                 p = prop_for(thing, library)
@@ -316,8 +353,9 @@ def art_names(shows, cast, library):
     backgrounds, props = [], []
     for shot in shows.values():
         backgrounds.append(background_for(shot, library)[0]["name"])
-        props += [prop_for(o, library)["name"] for o in shot.get("objects", [])
-                  if object_kind(o, shot, cast, library)[0] == "prop"]
+        found = [prop_for(o, library) for o in shot.get("objects", [])
+                 if object_kind(o, shot, cast, library)[0] == "prop"]
+        props += [p["name"] for p in found if p]  # none: a held thing with no art of its own in this frame
     return list(dict.fromkeys(backgrounds)), list(dict.fromkeys(props))
 
 
@@ -333,17 +371,23 @@ def add_shots(timeline, shows, cast, library, staged):
             item["listen"] = shot["listen"]
         if "move" in shot:
             item["move"] = shot["move"]
+        if "rest" in shot:
+            item["rest"] = shot["rest"]
         item["props"], drawn = [], set()
         for thing in shot.get("objects", []):
             if object_kind(thing, shot, cast, library)[0] == "prop":
                 p = prop_for(thing, library)
-                if p["name"] in drawn:
+                if not p or p["name"] in drawn:
                     continue
                 drawn.add(p["name"])
                 prop = {"src": staged[p["name"]], "cx": p["cx"], "bottom": p["bottom"],
-                        "width": p["width"], "float": bool(p.get("float"))}
+                        "width": p["width"], "float": bool(p.get("float")), "objects": p["objects"]}
                 if p.get("shadow") is False:  # a thing in the sky, such as a rainbow, casts none
                     prop["shadow"] = False
+                if thing in shot.get("from", {}):
+                    prop["from"] = dict(zip(("cx", "bottom"), shot["from"][thing]))
+                    if p.get("bend"):  # pixels the hand-over swings sideways, negative is left
+                        prop["bend"] = p["bend"]
                 if thing in shot.get("enter", {}):
                     prop.update(enter=shot["enter"][thing], flying=staged[p["name"] + ":flying"],
                                 flyingWidth=p.get("flying_width", p["width"]))

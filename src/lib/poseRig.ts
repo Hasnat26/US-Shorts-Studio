@@ -16,6 +16,10 @@ export type PoseEntry = {
 	/** rows where the body starts and ends (head top to soles); sets the pose's size */
 	readonly body?: readonly [number, number];
 	readonly lift?: number;
+	/** the library object painted into this pose's paw; its own prop is hidden while the pose shows */
+	readonly holds?: string;
+	/** pose shown while the thrown prop this one holds is still coming, such as a raised wing */
+	readonly catch?: string;
 	/** the row just under the soles and the columns the feet span, read from the PNG by face_rig.load_rig */
 	readonly feet?: number;
 	readonly foot?: readonly [number, number];
@@ -154,7 +158,14 @@ export const framePlace = (rig: PoseRig, pose: string, frame: string, cx: number
 	return {pose: fr, k, left: faceX - fr.face[0] * k, top: faceY - fr.face[1] * k, w: fr.w * k, h: fr.h * k, soles: (rig.perch ? fr.h : (fr.feet ?? fr.h)) * k, spin};
 };
 
-export type PoseLine = {readonly speaker: string; readonly from: number; readonly to: number; readonly pose?: string};
+export type PoseLine = {readonly speaker: string; readonly from: number; readonly to: number; readonly pose?: string;
+	/** pose a character shows on this line (and the pause after it) while another speaks */
+	readonly rest?: Readonly<Record<string, string>>;
+	/** the line's props; one with `from` is thrown as the line starts */
+	readonly props?: readonly {readonly objects?: readonly string[]; readonly from?: object}[]};
+
+/** frames a thrown prop is in the air (1.2 s) */
+export const TOSS = 36;
 
 /** The pose a character holds at frame f: the pose of its latest started line (or the default), and when it began. */
 export const poseAt = (lines: readonly PoseLine[], who: string, f: number, fallback: string) => {
@@ -205,10 +216,28 @@ type Member = {readonly cx: number; readonly rig: unknown; readonly idle_default
 type NodLine = PoseLine & {readonly on?: readonly string[]; readonly listen?: string};
 
 /** The pose drawn for a character at frame f: held from its latest line, or its default between lines when idle_default. */
-export const poseShown = (lines: readonly PoseLine[], who: string, f: number, rig: PoseRig, idleDefault?: boolean) =>
-	idleDefault && !lines.some((l) => l.speaker === who && f >= l.from && f < l.to)
-		? {pose: rig.default_pose, since: -1}
-		: poseAt(lines, who, f, rig.default_pose);
+export const poseShown = (lines: readonly PoseLine[], who: string, f: number, rig: PoseRig, idleDefault?: boolean) => {
+	const speaking = lines.some((l) => l.speaker === who && f >= l.from && f < l.to);
+	// before the first line, its listener pose already shows
+	const line = [...lines].reverse().find((l) => l.from <= f) ?? lines[0];
+	const rest = line?.rest?.[who];
+	const shown = speaking ? poseAt(lines, who, f, rig.default_pose)
+		: rest ? {pose: rest, since: -1}
+		: idleDefault ? {pose: rig.default_pose, since: -1} : poseAt(lines, who, f, rig.default_pose);
+	// a catcher, speaking or not, takes the holding pose only when the thrown prop arrives
+	const holds = rig.poses[shown.pose]?.holds;
+	const coming = !!holds && f < line.from + TOSS && !!line.props?.some((p) => p.from && p.objects?.includes(holds as string));
+	return coming ? {pose: rig.poses[shown.pose].catch ?? rig.default_pose, since: -1} : shown;
+};
+
+/** The objects held at frame f by the characters in `on`, from the poses really on screen. */
+export const heldAt = (lines: readonly PoseLine[], f: number,
+	cast: Readonly<Record<string, {readonly rig: object; readonly idle_default?: boolean}>>, on: readonly string[]) =>
+	on.flatMap((who) => {
+		const rig = cast[who]?.rig as PoseRig | undefined;
+		if (rig?.kind !== 'poses') return [];
+		return rig.poses[poseShown(lines, who, f, rig, cast[who].idle_default).pose]?.holds ?? [];
+	});
 
 /** The way a character is seen to look at frame f: the painted way, mirrored when flipped. */
 const seenAt = (lines: readonly NodLine[], f: number, who: string, cast: Readonly<Record<string, Member>>, rig: PoseRig) => {
@@ -218,7 +247,7 @@ const seenAt = (lines: readonly NodLine[], f: number, who: string, cast: Readonl
 };
 
 /** A listener's nod, in seconds, pixels and degrees. */
-const NOD = {len: 0.4, lead: 0.5, minLine: 1.2, settle: 0.3, dy: 5, deg: 1.2};
+const NOD = {len: 0.6, lead: 0.7, minLine: 1.2, settle: 0.3, dy: 14, deg: 2.5};
 
 /**
  * The nod of listener `who` at frame f, or null: one dip per spoken line, shortly before it ends, leaning
@@ -238,7 +267,7 @@ export const nodAt = (lines: readonly NodLine[], f: number, who: string, cast: R
 	const start = line.to - lead;
 	if (lines.some((l) => l.speaker === who && l.from < start + len && l.to > start)) return null;
 	const {pose} = poseShown(lines, who, start, rig, me.idle_default);
-	if (pose === 'sad' || rig.poses[pose]?.flap?.length) return null;
+	if (pose.startsWith('sad') || rig.poses[pose]?.flap?.length) return null;
 	const seen = (g: number) => seenAt(lines, g, who, cast, rig);
 	const settle = Math.round(NOD.settle * fps);
 	for (let g = start - settle + 1; g <= start + len + settle; g++) if (g > 0 && seen(g) !== seen(g - 1)) return null;

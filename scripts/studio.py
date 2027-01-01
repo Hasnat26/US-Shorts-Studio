@@ -361,8 +361,15 @@ def episode_errors(data, cast, fmt=None, poses=None, backgrounds=None):
     return errors
 
 
+def rest_errors(data, poses):
+    return [f"shot {i}: rest names {who}'s pose {pose!r}, which its rig does not have."
+            for i, shot in (data.get("shows") or {}).items() if isinstance(shot, dict)
+            for who, pose in (shot.get("rest") if isinstance(shot.get("rest"), dict) else {}).items()
+            if poses is not None and pose not in poses.get(who, [])]
+
+
 def validate_episode(data, cast, fmt=None, poses=None, backgrounds=None):
-    errors = episode_errors(data, cast, fmt, poses, backgrounds)
+    errors = episode_errors(data, cast, fmt, poses, backgrounds) + rest_errors(data, poses)
     if errors:
         raise ValueError(" ".join(errors))
     return data

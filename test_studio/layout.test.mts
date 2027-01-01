@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {colorMatrix, fadeFlash, fadeLight, flashAt, lightOf} from '../src/lib/light.ts';
 import {captionParts} from '../src/lib/readAlong.ts';
 import {drift, layoutOf, lineCamera, onScreen, rainDrop} from '../src/lib/layout.ts';
-import {framePlace, groundOf, HOP, hopAt, idleMotion, flippedAt, mirrorX, moveAt, nodAt, posePlace, shadowLine, shadowOf, type PoseRig} from '../src/lib/poseRig.ts';
+import {framePlace, groundOf, HOP, hopAt, idleMotion, flippedAt, mirrorX, heldAt, moveAt, nodAt, posePlace, poseShown, shadowLine, shadowOf, type PoseRig, TOSS} from '../src/lib/poseRig.ts';
 
 const lines = [{from: 30, speaker: 'a'}, {from: 60, speaker: 'b'}, {from: 90, speaker: 'c'}];
 const faces: Record<string, number> = {a: 100, b: 1850, c: 960};
@@ -198,7 +198,7 @@ test('a flip keeps the painted body where it is, with the shadow under the mirro
 	assert.equal(mirrorX(sat, pl), pl.left + 150 * pl.k);
 });
 
-// at 30 fps: a line of frames 30-90 is nodded at from 75 (0.5 s before its end) for 12 frames
+// at 30 fps: a line of frames 30-90 is nodded at from 69 (0.7 s before its end) for 18 frames
 const art = (faces?: 'left' | 'right', more = {}) => ({file: 'a.png', w: 400, h: 600, face: [200, 100, 1], faces, ...more});
 const member = (cx: number, faces?: 'left' | 'right', more = {}) => ({cx, idle_default: true,
 	rig: {kind: 'poses', default_pose: 'standing', poses: {standing: art(faces, more), sad: art(faces)}} as unknown as PoseRig});
@@ -207,12 +207,12 @@ const line = (speaker: string, from: number, to: number, more = {}) => ({speaker
 
 test('a listener nods once, near the end of the line, down and up and toward the speaker', () => {
 	const talk = [line('a', 30, 90)];
-	assert.equal(nodAt(talk, 74, 'b', two, 30), null);
+	assert.equal(nodAt(talk, 68, 'b', two, 30), null);
 	assert.equal(nodAt(talk, 87, 'b', two, 30), null);
-	const mid = nodAt(talk, 81, 'b', two, 30)!;
-	assert.ok(mid.dy > 3 && mid.dy <= 6);
-	assert.ok(mid.deg < -0.5 && mid.deg >= -2); // the speaker is on the left
-	assert.ok(nodAt(talk, 76, 'b', two, 30)!.dy < 1); // eased in
+	const mid = nodAt(talk, 78, 'b', two, 30)!;
+	assert.ok(mid.dy > 10 && mid.dy <= 14);
+	assert.ok(mid.deg < -1.5 && mid.deg >= -2.5); // the speaker is on the left
+	assert.ok(nodAt(talk, 70, 'b', two, 30)!.dy < 1); // eased in
 	assert.ok(nodAt([line('b', 30, 90)], 81, 'a', two, 30)!.deg > 0); // a front listener nods too
 	assert.equal(nodAt(talk, 81, 'a', two, 30), null); // never the speaker
 });
@@ -396,4 +396,36 @@ test('the colour matrix multiplies by the light, then lifts toward the flash col
 	assert.ok(close([lit[0], lit[6], lit[12]], light.map((v) => v * 0.72)));
 	assert.ok(close([lit[4], lit[9], lit[14]], [255, 248, 225].map((c) => (0.28 * c) / 255)));
 	assert.equal(lit[18], 1); // transparency is left alone
+});
+
+test('a held object is held only while its holding pose is on screen', () => {
+	const rig = {kind: 'poses', default_pose: 'standing', poses: {standing: {}, holding: {holds: 'red ball'}}};
+	const said = [{speaker: 'a', from: 10, to: 20, pose: 'holding'}, {speaker: 'b', from: 30, to: 40}];
+	const at = (f: number, idle_default: boolean) => heldAt(said, f, {a: {rig, idle_default}, b: {rig: {}}}, ['a', 'b']);
+	assert.deepEqual(at(15, true), ['red ball']);
+	assert.deepEqual(at(25, true), []); // the pause: back to the default pose, so the prop is drawn again
+	assert.deepEqual(at(35, true), []);
+	assert.deepEqual(at(35, false), ['red ball']); // keeps the pose while listening
+	assert.deepEqual(at(5, false), []);
+});
+
+test('a listener pose holds from the first frame, through the pause, until a line without one', () => {
+	const rig = {kind: 'poses', default_pose: 'standing', poses: {standing: {}, holding: {holds: 'red ball'}}};
+	const said = [{speaker: 'b', from: 4, to: 20, rest: {a: 'holding'}}, {speaker: 'a', from: 30, to: 40, pose: 'waving'}];
+	const at = (f: number) => heldAt(said, f, {a: {rig, idle_default: true}}, ['a']);
+	assert.deepEqual([at(0), at(10), at(25), at(30), at(45)], [['red ball'], ['red ball'], ['red ball'], [], []]);
+});
+
+test('a catcher takes the holding pose only when the thrown prop lands', () => {
+	const rig = {kind: 'poses', default_pose: 'flying', poses: {flying: {}, holding: {holds: 'ball'}}};
+	const said = [{speaker: 'b', from: 100, to: 130, rest: {a: 'holding'}, props: [{objects: ['ball'], from: {cx: 0, bottom: 0}}]}];
+	const at = (f: number) => heldAt(said, f, {a: {rig, idle_default: true}}, ['a']);
+	assert.deepEqual([at(100), at(99 + TOSS), at(100 + TOSS), at(140)], [[], [], ['ball'], ['ball']]);
+	const reaching = {...rig, poses: {...rig.poses, holding: {holds: 'ball', catch: 'reach'}, reach: {}}};
+	const shown = (f: number) => poseShown(said, 'a', f, reaching as unknown as PoseRig, true).pose;
+	assert.deepEqual([shown(110), shown(100 + TOSS)], ['reach', 'holding']);
+	// a catcher who is also the speaker waits for the prop too
+	const talking = [{...said[0], speaker: 'a', pose: 'holding'}];
+	const at2 = (f: number) => poseShown(talking, 'a', f, reaching as unknown as PoseRig, true).pose;
+	assert.deepEqual([at2(110), at2(100 + TOSS)], ['reach', 'holding']);
 });

@@ -97,6 +97,12 @@ use `null` as the sixth item when such a line keeps the default pose.
 `--config` reads another settings file (any `studio.*.local.json` is git-ignored), so the demo cast in
 `studio.local.json` stays as it is.
 
+## Holding poses
+
+A rig cannot put a prop in a paw, so a held object is painted into its own pose (`holding-red-ball`, Pip's left paw). Give that pose `"holds": "red ball"` in `rig.json`, using a prop's object name from `assets/library.json`; `build` keeps it. While the pose is on screen, the separate prop for that object is not drawn, and the asset table shows it as `held in paw`. When the character goes back to another pose (an `idle_default` character does so in the pause after its line), the prop is drawn again.
+
+To keep a character holding while others speak, give the line's shot `"rest": {"pip": "holding-red-ball"}`: the pose it shows on that line and the pause after it when it is not speaking (on the first line, also before it starts). For a hand-over, give the first shot without the paw `"from": {"red ball by mimi": [cx, bottom]}`: the prop travels from there to its place in 1.2 s, in front of the characters. A catcher whose rest pose holds that prop takes the pose only when the prop arrives; until then the pose named by its `"catch"` in `rig.json` (a raised wing) is shown.
+
 ## Sad mouths and a perch
 
 A pose with another mood can talk with its own mouths. Draw a second face sheet of the same head

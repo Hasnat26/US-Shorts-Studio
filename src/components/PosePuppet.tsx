@@ -70,7 +70,8 @@ export const PosePuppet: React.FC<{
 				height: pl.h,
 				// a flap frame turns about its pose's middle, so the pinned head stays put
 				transformOrigin: `${flip ? mirrorX(rig, posePlace(rig, pose, cx, bottom, width, air)) - pl.left : pl.w / 2}px ${pl.soles}px`,
-				transform: `${nod ? `translateY(${nod.dy}px) rotate(${nod.deg}deg) ` : ''}scaleX(${(flip ? -1 : 1) / Math.sqrt(squash)}) scaleY(${squash})`,
+				// the nod's dip shortens the body toward the soles, so the feet stay on the ground
+				transform: `${nod ? `rotate(${nod.deg}deg) ` : ''}scaleX(${(flip ? -1 : 1) / Math.sqrt(squash)}) scaleY(${squash * (1 - (nod?.dy ?? 0) / pl.h)})`,
 			}}
 		>
 			<div
