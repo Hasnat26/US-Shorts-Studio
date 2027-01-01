@@ -60,8 +60,8 @@ A shot may carry `"say"`, which directs how its line is voiced:
 
 ## Listener nods
 
-A listener who looks at the speaker (or is painted front) gives one small nod near the end of each line of
-1.2 s or more. A sad or flapping pose does not nod, nor does one turning around then. To keep everyone
+A listener who looks at the speaker (or is painted front) gives one nod near the end of each line of
+1.2 s or more (0.6 s long, a 14 px dip and a 2.5 degree lean, feet kept on the ground). A sad or flapping pose does not nod, nor does one turning around then. To keep everyone
 still on one line, give its shot `"listen": "still"`. Changing it needs a new approval.
 
 ## Wind-up and settle

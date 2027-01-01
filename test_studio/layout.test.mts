@@ -198,7 +198,7 @@ test('a flip keeps the painted body where it is, with the shadow under the mirro
 	assert.equal(mirrorX(sat, pl), pl.left + 150 * pl.k);
 });
 
-// at 30 fps: a line of frames 30-90 is nodded at from 75 (0.5 s before its end) for 12 frames
+// at 30 fps: a line of frames 30-90 is nodded at from 69 (0.7 s before its end) for 18 frames
 const art = (faces?: 'left' | 'right', more = {}) => ({file: 'a.png', w: 400, h: 600, face: [200, 100, 1], faces, ...more});
 const member = (cx: number, faces?: 'left' | 'right', more = {}) => ({cx, idle_default: true,
 	rig: {kind: 'poses', default_pose: 'standing', poses: {standing: art(faces, more), sad: art(faces)}} as unknown as PoseRig});
@@ -207,12 +207,12 @@ const line = (speaker: string, from: number, to: number, more = {}) => ({speaker
 
 test('a listener nods once, near the end of the line, down and up and toward the speaker', () => {
 	const talk = [line('a', 30, 90)];
-	assert.equal(nodAt(talk, 74, 'b', two, 30), null);
+	assert.equal(nodAt(talk, 68, 'b', two, 30), null);
 	assert.equal(nodAt(talk, 87, 'b', two, 30), null);
-	const mid = nodAt(talk, 81, 'b', two, 30)!;
-	assert.ok(mid.dy > 3 && mid.dy <= 6);
-	assert.ok(mid.deg < -0.5 && mid.deg >= -2); // the speaker is on the left
-	assert.ok(nodAt(talk, 76, 'b', two, 30)!.dy < 1); // eased in
+	const mid = nodAt(talk, 78, 'b', two, 30)!;
+	assert.ok(mid.dy > 10 && mid.dy <= 14);
+	assert.ok(mid.deg < -1.5 && mid.deg >= -2.5); // the speaker is on the left
+	assert.ok(nodAt(talk, 70, 'b', two, 30)!.dy < 1); // eased in
 	assert.ok(nodAt([line('b', 30, 90)], 81, 'a', two, 30)!.deg > 0); // a front listener nods too
 	assert.equal(nodAt(talk, 81, 'a', two, 30), null); // never the speaker
 });

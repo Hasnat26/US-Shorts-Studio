@@ -246,7 +246,7 @@ const seenAt = (lines: readonly NodLine[], f: number, who: string, cast: Readonl
 };
 
 /** A listener's nod, in seconds, pixels and degrees. */
-const NOD = {len: 0.4, lead: 0.5, minLine: 1.2, settle: 0.3, dy: 5, deg: 1.2};
+const NOD = {len: 0.6, lead: 0.7, minLine: 1.2, settle: 0.3, dy: 14, deg: 2.5};
 
 /**
  * The nod of listener `who` at frame f, or null: one dip per spoken line, shortly before it ends, leaning
