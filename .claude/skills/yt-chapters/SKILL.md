@@ -14,7 +14,7 @@ python3 "${CLAUDE_SKILL_DIR}/chapters.py" transcript.txt                 # Show 
 python3 "${CLAUDE_SKILL_DIR}/chapters.py" transcript.srt --target 8      # about 8 chapters
 ```
 
-If `${CLAUDE_SKILL_DIR}` isn't filled in, the folder is `~/.claude/skills/yt-chapters/`. It needs
+If `${CLAUDE_SKILL_DIR}` isn't filled in, the folder is `.claude/skills/yt-chapters/`. It needs
 Python 3 and the yt-edit skill installed next to it (it shares the transcript reader). By default
 it aims for about one chapter every two minutes.
 

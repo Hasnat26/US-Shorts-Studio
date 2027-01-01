@@ -62,4 +62,4 @@ Run every command from the repository root.
 
 - `<episode-name>`: lowercase letters, digits and hyphens, for example `red-apple`.
 - Never invent a fact, number or quote. Never copy another channel's story, song or character.
-- Do not render or upload. The user reviews the script first.
+- Render only in step 8, once the user has approved in step 7; do not stop to ask again before rendering. Never upload.

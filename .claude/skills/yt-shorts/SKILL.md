@@ -15,7 +15,7 @@ It needs timestamps. Any format works: an `.srt` from their editor, or YouTube's
 transcript** copied from the watch page. If Claude in Chrome is connected and the video is public,
 open it and read the transcript from there (read only). To check a transcript parses, run
 `python3 "${CLAUDE_SKILL_DIR}/../yt-edit/deadair.py" transcript.srt --json` (or the same file in
-`~/.claude/skills/yt-edit/`).
+`.claude/skills/yt-edit/`).
 
 ## Picking
 
@@ -34,7 +34,7 @@ without reading the whole transcript.
 - **A NEW first line.** The long video's line assumes context this viewer doesn't have. Write the
   replacement and score it:
   `python3 "${CLAUDE_SKILL_DIR}/../yt-script/hookscore.py" --hook "..."` (or
-  `~/.claude/skills/yt-script/hookscore.py`).
+  `.claude/skills/yt-script/hookscore.py`).
 - **On-screen text for the first two seconds**, in different words from the spoken line.
 - **A loop**: what the last line sets up so the first line answers it on replay.
 - **The crop**: what a 9:16 frame cuts out of a 16:9 shot, and whether that matters.

@@ -17,7 +17,7 @@ python3 "${CLAUDE_SKILL_DIR}/deadair.py" transcript.srt --floor 0.35    # tighte
 python3 "${CLAUDE_SKILL_DIR}/deadair.py" transcript.srt --json
 ```
 
-If `${CLAUDE_SKILL_DIR}` isn't filled in, the folder is `~/.claude/skills/yt-edit/`. Python 3,
+If `${CLAUDE_SKILL_DIR}` isn't filled in, the folder is `.claude/skills/yt-edit/`. Python 3,
 nothing else.
 
 ## Getting a transcript

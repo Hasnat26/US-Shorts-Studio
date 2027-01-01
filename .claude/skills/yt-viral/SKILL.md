@@ -17,7 +17,7 @@ python3 "${CLAUDE_SKILL_DIR}/swipe.py" @JeffSu @KevinStratvert @aiadvantage --to
 python3 "${CLAUDE_SKILL_DIR}/collect.py" --find "AI tutorials for beginners"     # channels in a niche
 ```
 
-If `${CLAUDE_SKILL_DIR}` isn't filled in, the folder is `~/.claude/skills/yt-viral/`.
+If `${CLAUDE_SKILL_DIR}` isn't filled in, the folder is `.claude/skills/yt-viral/`.
 
 - **No API key, no login, nothing to install.** `swipe.py` reads each channel's public feed (what
   anyone sees logged out) with plain Python 3: its 15 newest long videos with their exact view
@@ -40,7 +40,7 @@ If `${CLAUDE_SKILL_DIR}` isn't filled in, the folder is `~/.claude/skills/yt-vir
 4. **Write MAKE THIS NEXT.** Take the outlier whose shape fits the user best (often #1, not always)
    and put the user's own subject into that shape for their viewer. Check the title with
    `python3 "${CLAUDE_SKILL_DIR}/../yt-package/title.py" --title "..."` (or
-   `~/.claude/skills/yt-package/title.py`) and give it a first line scored with
+   `.claude/skills/yt-package/title.py`) and give it a first line scored with
    `../yt-script/hookscore.py`. Only suggest what they could really make this week.
 
 ## What to hand back
