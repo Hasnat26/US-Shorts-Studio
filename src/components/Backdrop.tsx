@@ -30,10 +30,10 @@ const propAt = (p: Prop, local: number, frame: number, L: Layout) => {
 	if (p.from && local < TOSS) {
 		const t = Math.max(0, local) / TOSS;
 		const e = t * t * (3 - 2 * t);
-		// bend swings the path to one side (flat-topped), to go around a face
+		// bend swings the path to one side, out early and back late, to go around a face
 		const s = Math.sin(Math.PI * t);
-		return {...rest, cx: p.from.cx + (p.cx - p.from.cx) * e + (p.bend ?? 0) * s * (2 - s),
-			bottom: p.from.bottom + (p.bottom - p.from.bottom) * e - (p.bend ? 100 : 60) * s};
+		return {...rest, cx: p.from.cx + (p.cx - p.from.cx) * e + (p.bend ?? 0) * (1 - (1 - s) ** 2.5),
+			bottom: p.from.bottom + (p.bottom - p.from.bottom) * e - 60 * s};
 	}
 	if (p.enter !== 'glide-right' || !p.flying) return rest;
 	if (local >= GLIDE) {

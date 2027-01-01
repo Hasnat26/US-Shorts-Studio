@@ -164,8 +164,8 @@ export type PoseLine = {readonly speaker: string; readonly from: number; readonl
 	/** the line's props; one with `from` is thrown as the line starts */
 	readonly props?: readonly {readonly objects?: readonly string[]; readonly from?: object}[]};
 
-/** frames a thrown prop is in the air (0.8 s) */
-export const TOSS = 24;
+/** frames a thrown prop is in the air (1.2 s) */
+export const TOSS = 36;
 
 /** The pose a character holds at frame f: the pose of its latest started line (or the default), and when it began. */
 export const poseAt = (lines: readonly PoseLine[], who: string, f: number, fallback: string) => {
