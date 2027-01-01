@@ -16,10 +16,13 @@ test('blinks come at uneven gaps of about 2 to 5 seconds', () => {
 	assert.ok(new Set(gaps).size > gaps.length / 2, 'not a fixed beat');
 });
 
-test('two characters do not blink together', () => {
-	const a = new Set(starts(1));
-	const shared = starts(2).filter(f => a.has(f));
-	assert.ok(shared.length <= 1, `shared starts: ${shared}`);
+test('two characters never have their eyes shut on the same frame', () => {
+	const both: string[] = [];
+	for (let f = 0; f < 30 * 60; f++) {
+		const shut = [1, 2, 3].filter((seed) => blinkSeeded(f, seed) > 0);
+		if (shut.length > 1) both.push(`${f}: ${shut}`);
+	}
+	assert.deepEqual(both, []);
 });
 
 test('the same seed blinks the same way every render, and the eyes close fully', () => {
