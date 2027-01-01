@@ -15,6 +15,8 @@ export type Prop = {
 	readonly objects?: readonly string[];
 	/** handed over: it travels from here to its place when its scene starts */
 	readonly from?: {readonly cx: number; readonly bottom: number};
+	/** sideways swing of that path in pixels, negative is left */
+	readonly bend?: number;
 };
 
 const GLIDE = 45; // frames in the air (1.5 s)
@@ -28,7 +30,10 @@ const propAt = (p: Prop, local: number, frame: number, L: Layout) => {
 	if (p.from && local < TOSS) {
 		const t = Math.max(0, local) / TOSS;
 		const e = t * t * (3 - 2 * t);
-		return {...rest, cx: p.from.cx + (p.cx - p.from.cx) * e, bottom: p.from.bottom + (p.bottom - p.from.bottom) * e - 60 * Math.sin(Math.PI * t)};
+		// bend swings the path to one side (flat-topped), to go around a face
+		const s = Math.sin(Math.PI * t);
+		return {...rest, cx: p.from.cx + (p.cx - p.from.cx) * e + (p.bend ?? 0) * s * (2 - s),
+			bottom: p.from.bottom + (p.bottom - p.from.bottom) * e - (p.bend ? 100 : 60) * s};
 	}
 	if (p.enter !== 'glide-right' || !p.flying) return rest;
 	if (local >= GLIDE) {

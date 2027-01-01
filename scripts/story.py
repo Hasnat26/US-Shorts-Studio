@@ -386,6 +386,8 @@ def add_shots(timeline, shows, cast, library, staged):
                     prop["shadow"] = False
                 if thing in shot.get("from", {}):
                     prop["from"] = dict(zip(("cx", "bottom"), shot["from"][thing]))
+                    if p.get("bend"):  # pixels the hand-over swings sideways, negative is left
+                        prop["bend"] = p["bend"]
                 if thing in shot.get("enter", {}):
                     prop.update(enter=shot["enter"][thing], flying=staged[p["name"] + ":flying"],
                                 flyingWidth=p.get("flying_width", p["width"]))
