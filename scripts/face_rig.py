@@ -51,6 +51,17 @@ def prop_objects():
     return [o for p in lib.get("props", []) for o in p.get("objects", [])]
 
 
+def png_size(path):
+    """(width, height) from a PNG's header, so rig checks need no image library; None if it is not a PNG."""
+    try:
+        head = Path(path).read_bytes()[:24]
+    except OSError:
+        return None
+    if head[:8] != b"\x89PNG\r\n\x1a\n" or len(head) < 24:
+        return None
+    return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+
 def rig_errors(rig, base=None):
     """Every problem in a rig.json, worded for a person. Empty list means valid."""
     if not isinstance(rig, dict):
@@ -136,6 +147,30 @@ def rig_errors(rig, base=None):
                 errors.append(f"{where}: {key} must be true or false.")
         if "holds" in p and p["holds"] not in prop_objects():
             errors.append(f"{where}: holds must be an object name of a prop in assets/library.json.")
+        parts = p.get("parts", [])
+        if not isinstance(parts, list) or len(parts) > 4 or not all(isinstance(x, dict) for x in parts):
+            errors.append(f"{where}: parts must be a list of up to 4 objects.")
+            parts = []
+        for part in parts:
+            file_ok(part.get("file"), f"{where} part")
+            for key in ("at", "pivot", "swing"):
+                v = part.get(key)
+                if not (isinstance(v, list) and len(v) == 2 and all(num(x) for x in v)):
+                    errors.append(f"{where}: part {key} must be two numbers.")
+            pivot, swing = part.get("pivot"), part.get("swing")
+            if base is not None and isinstance(part.get("file"), str) and FILE.fullmatch(part["file"]) \
+                    and (Path(base) / part["file"]).is_file():
+                size = png_size(Path(base) / part["file"])
+                if not size:
+                    errors.append(f"{where}: part {part['file']} is not a PNG.")
+                elif isinstance(pivot, list) and len(pivot) == 2 and all(num(x) for x in pivot) \
+                        and not (0 <= pivot[0] <= size[0] and 0 <= pivot[1] <= size[1]):
+                    errors.append(f"{where}: part pivot must lie inside the part.")
+            if isinstance(swing, list) and len(swing) == 2 and all(num(x) for x in swing) \
+                    and not -45 <= swing[0] <= swing[1] <= 45:
+                errors.append(f"{where}: part swing must be [smallest, largest] from -45 to 45 degrees.")
+            if part.get("when") != "speaking":
+                errors.append(f"{where}: part when must be speaking.")
         if "faces" in p and p["faces"] not in ("left", "right"):
             errors.append(f"{where}: faces must be left or right (leave it out for front).")
         if "flap" in p:
@@ -163,7 +198,18 @@ def load_rig(path):
         raise ValueError(f"{path}: " + " ".join(errors))
     for pose in rig["poses"].values():
         add_feet(pose, path.parent / pose["file"])
+        add_parts(pose, path.parent)
     return rig
+
+
+def add_parts(pose, folder):
+    """Give each cutout part its size, and widen the pose's painted "span" to the parts at rest,
+    so a flipped pose mirrors about the same line as it would with the part painted on."""
+    for part in pose.get("parts", []):
+        part["w"], part["h"] = png_size(folder / part["file"])
+        if "span" in pose:
+            x0, x1 = pose["span"]
+            pose["span"] = [min(x0, part["at"][0]), max(x1, part["at"][0] + part["w"])]
 
 
 def add_feet(pose, png):

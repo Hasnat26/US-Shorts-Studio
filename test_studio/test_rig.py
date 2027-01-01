@@ -357,6 +357,28 @@ class RigValidationTests(unittest.TestCase):
         rig["poses"]["waving"]["faces"] = "front"
         self.assertIn("pose waving: faces", " ".join(face_rig.rig_errors(rig)))
 
+    def test_parts_checked(self):
+        part = {"file": "arm.png", "at": [4, 5], "pivot": [10, 2], "swing": [0, 20], "when": "speaking"}
+        rig = self.example()
+        rig["poses"]["waving"]["parts"] = [part]
+        self.assertEqual(face_rig.rig_errors(rig), [])
+        for change, word in (({"swing": [0, 60]}, "swing"), ({"swing": [20, 0]}, "swing"),
+                             ({"when": "always"}, "when"), ({"at": [1]}, "at must be")):
+            rig["poses"]["waving"]["parts"] = [{**part, **change}]
+            self.assertIn(word, " ".join(face_rig.rig_errors(rig)))
+        with tempfile.TemporaryDirectory() as t:
+            png = b"\x89PNG\r\n\x1a\n" + bytes(8) + (30).to_bytes(4, "big") + (40).to_bytes(4, "big")
+            rig["poses"]["waving"]["parts"] = [{**part, "pivot": [31, 2]}]
+            self.assertIn("part: arm.png is missing", " ".join(face_rig.rig_errors(rig, t)))
+            Path(t, "arm.png").write_bytes(png)
+            self.assertIn("inside the part", " ".join(face_rig.rig_errors(rig, t)))
+            pose = {"span": [10, 90], "parts": [dict(part)]}
+            face_rig.add_parts(pose, Path(t))
+        self.assertEqual((pose["parts"][0]["w"], pose["parts"][0]["h"], pose["span"]), (30, 40, [4, 90]))
+        bare = {"span": [10, 90]}
+        face_rig.add_parts(bare, Path("."))
+        self.assertEqual(bare, {"span": [10, 90]})
+
     def test_holds_names_a_library_prop(self):
         rig = self.example()
         rig["poses"]["waving"]["holds"] = "red ball"

@@ -1,6 +1,6 @@
 import React from 'react';
 import {Img, staticFile} from 'remotion';
-import {framePlace, mirrorX, patchPlace, posePlace, type MouthShape, type PatchBox, type PoseRig} from '../lib/poseRig';
+import {framePlace, mirrorX, partStyle, patchPlace, posePlace, type MouthShape, type PatchBox, type PoseRig} from '../lib/poseRig';
 
 /**
  * A painted character that swaps whole-body pose PNGs, with mouth shapes and closed eyes laid over the face.
@@ -19,6 +19,8 @@ export const PosePuppet: React.FC<{
 	readonly mouth?: MouthShape | null;
 	readonly blink?: boolean;
 	readonly squash?: number;
+	/** how far the pose's cutout parts are along their swing, 0 to 1 (see swingAt) */
+	readonly swing?: number;
 	readonly flip?: boolean;
 	/** a flap frame of the pose to show instead of its own PNG (see flapFrame) */
 	readonly frame?: string;
@@ -26,7 +28,7 @@ export const PosePuppet: React.FC<{
 	readonly air?: number;
 	/** a listener's dip and lean about the feet (see nodAt) */
 	readonly nod?: {readonly dy: number; readonly deg: number} | null;
-}> = ({rig, pose, cx, bottom, width, mouth = null, blink = false, squash = 1, flip = false, frame, air, nod}) => {
+}> = ({rig, pose, cx, bottom, width, mouth = null, blink = false, squash = 1, swing = 0, flip = false, frame, air, nod}) => {
 	const pl = framePlace(rig, pose, frame ?? pose, cx, bottom, width, air);
 	const spin = 'spin' in pl ? pl.spin : 0;
 	const patch = (src: string, box: PatchBox, kind: 'mouth' | 'eyes') => {
@@ -83,6 +85,7 @@ export const PosePuppet: React.FC<{
 				}}
 			>
 				<Img src={staticFile(pl.pose.file)} style={{position: 'absolute', left: 0, top: 0, width: pl.w, height: pl.h}} />
+				{pl.pose.parts?.map((part) => <Img key={part.file} src={staticFile(part.file)} style={{position: 'absolute', ...partStyle(part, pl.k, swing)}} />)}
 				{mouth ? patch(talk.files[mouth], talk, 'mouth') : null}
 				{blink && pl.pose.blink !== false ? patch(rig.eyes.file, rig.eyes, 'eyes') : null}
 			</div>

@@ -755,6 +755,23 @@ def run_qc(slug, props_path):
     return report
 
 
+def stage_part(src, dest, body, part):
+    """Copy a cutout part, losing only the paper rim that body and part have together at rest: its cut
+    edges lie inside the figure, where trimming them would open a gap."""
+    try:
+        import sheet_cut
+        from PIL import Image, ImageChops
+        with Image.open(src / body) as b, Image.open(src / part["file"]) as p:
+            whole, piece = b.convert("RGBA"), p.convert("RGBA")
+            x, y = part["at"]
+            whole.alpha_composite(piece, (x, y))
+            rim = sheet_cut.defringe(whole).getchannel("A").crop((x, y, x + piece.width, y + piece.height))
+            piece.putalpha(ImageChops.darker(piece.getchannel("A"), rim))
+            piece.save(dest / part["file"])
+    except (ImportError, OSError):
+        shutil.copyfile(src / part["file"], dest / part["file"])
+
+
 def stage_rig(name, rig_cfg):
     """Copy a pose rig's PNGs to public/cast/<name>/ and return the rig with public paths."""
     src = pose_rig_path(rig_cfg["pose_rig"])
@@ -775,6 +792,9 @@ def stage_rig(name, rig_cfg):
         except (ImportError, OSError):  # no image libraries, or not an image they read
             shutil.copyfile(src.parent / p["file"], dest / p["file"])
         face_rig.add_feet(p, dest / p["file"])  # measured on the art that is drawn, not on the source
+        for part in p.get("parts", []):
+            stage_part(src.parent, dest, p["file"], part)
+        face_rig.add_parts(p, dest)
         if "feet" not in p:
             print(f"Warning: could not find the feet in {p['file']} (is Pillow installed?); "
                   "the image edge is placed on the ground instead.")
@@ -782,6 +802,8 @@ def stage_rig(name, rig_cfg):
     out["kind"] = "poses"
     for p in out["poses"].values():
         p["file"] = pub + p["file"]
+        for part in p.get("parts", []):
+            part["file"] = pub + part["file"]
     for m in [out["mouth"], *out.get("mouths", {}).values()]:
         m["files"] = {k: pub + f for k, f in m["files"].items()}
     if "perch" in out:

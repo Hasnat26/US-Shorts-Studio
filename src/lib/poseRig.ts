@@ -6,6 +6,20 @@
 export type MouthShape = 'rest' | 'ah' | 'ee' | 'oh' | 'oo' | 'm';
 export type PatchBox = {readonly cx: number; readonly cy: number; readonly w: number; readonly h: number};
 
+/** A cutout layer over a pose's PNG that turns about a joint (an arm at the shoulder). */
+export type PosePart = {
+	readonly file: string;
+	/** top-left of the part in pose pixels, and its size */
+	readonly at: readonly [number, number];
+	readonly w: number;
+	readonly h: number;
+	/** turning point in part pixels */
+	readonly pivot: readonly [number, number];
+	/** smallest and largest angle in degrees, outward (clockwise for a left-hand part) positive */
+	readonly swing: readonly [number, number];
+	readonly when: 'speaking';
+};
+
 export type PoseEntry = {
 	readonly file: string;
 	readonly w: number;
@@ -35,6 +49,8 @@ export type PoseEntry = {
 	/** other poses whose PNGs loop while this pose is held (wing frames), and how fast (default 10 a second) */
 	readonly flap?: readonly string[];
 	readonly flap_fps?: number;
+	/** cutout layers drawn over the PNG, under the mouth and eye patches */
+	readonly parts?: readonly PosePart[];
 	/** the way the painted body and face look; missing = straight at the viewer, never flipped */
 	readonly faces?: 'left' | 'right';
 };
@@ -129,6 +145,32 @@ export const shadowOf = (rig: PoseRig, pl: ReturnType<typeof posePlace>, ground:
 	const w = (flies ? pl.w * 0.65 : (x1 - x0) * pl.k * 1.25) * near;
 	const cx = pl.left + (flies ? pl.pose.face[0] : (x0 + x1) / 2) * pl.k;
 	return {cx: flipAt === undefined ? cx : 2 * flipAt - cx, cy: ground, w, h: w * 0.22, opacity: (flies ? 0.85 : 1) * near};
+};
+
+/**
+ * How far along its swing a part is (0 to 1), `f` frames into its character's line of `len` frames: whole
+ * out-and-back cycles of about 2 seconds, so the line starts and ends at 0. Outside the line it is 0.
+ */
+export const swingAt = (f: number, len: number, fps = 30) => {
+	if (f < 0 || f >= len || len < 2) return 0;
+	const cycles = Math.max(1, Math.round(len / (2 * fps)));
+	return (1 - Math.cos((2 * Math.PI * cycles * f) / (len - 1))) / 2;
+};
+
+/** The part's turn in degrees at `phase` (see swingAt), never outside its swing. */
+export const partAngle = (part: PosePart, phase: number) => Math.min(part.swing[1], Math.max(part.swing[0], part.swing[1] * phase));
+
+/** Where a part is drawn inside its pose's box, `k` scene pixels to a pose pixel. A flip mirrors that whole box. */
+export const partStyle = (part: PosePart, k: number, phase: number) => {
+	const deg = partAngle(part, phase);
+	return {
+		left: part.at[0] * k,
+		top: part.at[1] * k,
+		width: part.w * k,
+		height: part.h * k,
+		transformOrigin: `${part.pivot[0] * k}px ${part.pivot[1] * k}px`,
+		transform: deg ? `rotate(${deg}deg)` : undefined,
+	};
 };
 
 /** Flap frames shown per second when neither the rig nor the cast entry says (3 wing beats with two frames). */

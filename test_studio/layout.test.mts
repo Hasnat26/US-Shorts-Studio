@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
 import {colorMatrix, fadeFlash, fadeLight, flashAt, lightOf} from '../src/lib/light.ts';
 import {captionParts} from '../src/lib/readAlong.ts';
 import {drift, layoutOf, lineCamera, onScreen, rainDrop} from '../src/lib/layout.ts';
-import {framePlace, groundOf, HOP, hopAt, idleMotion, flippedAt, mirrorX, heldAt, moveAt, nodAt, posePlace, poseShown, shadowLine, shadowOf, type PoseRig, TOSS} from '../src/lib/poseRig.ts';
+import {framePlace, groundOf, HOP, hopAt, idleMotion, flippedAt, mirrorX, heldAt, moveAt, nodAt, posePlace, poseShown, shadowLine, shadowOf, type PoseRig, TOSS, partAngle, partStyle, swingAt} from '../src/lib/poseRig.ts';
 
 const lines = [{from: 30, speaker: 'a'}, {from: 60, speaker: 'b'}, {from: 90, speaker: 'c'}];
 const faces: Record<string, number> = {a: 100, b: 1850, c: 960};
@@ -428,4 +429,23 @@ test('a catcher takes the holding pose only when the thrown prop lands', () => {
 	const talking = [{...said[0], speaker: 'a', pose: 'holding'}];
 	const at2 = (f: number) => poseShown(talking, 'a', f, reaching as unknown as PoseRig, true).pose;
 	assert.deepEqual([at2(110), at2(100 + TOSS)], ['reach', 'holding']);
+});
+
+const arm = {file: 'arm.png', at: [49, 323], w: 119, h: 198, pivot: [89, 24], swing: [0, 20], when: 'speaking'} as const;
+
+test('a cutout part rests outside its line and swings inside it', () => {
+	assert.deepEqual([swingAt(-1, 90), swingAt(90, 90), swingAt(0, 90)], [0, 0, 0]);
+	assert.ok(swingAt(89, 90) < 1e-9, 'ends the line at rest');
+	const angles = Array.from({length: 200}, (_, f) => partAngle(arm, swingAt(f, 200)));
+	assert.ok(angles.every((a) => a >= 0 && a <= 20) && Math.max(...angles) > 19.5);
+	assert.ok(angles.every((a, f) => !f || Math.abs(a - angles[f - 1]) < 1.5), 'moves smoothly');
+	assert.equal(partAngle(arm, 5), 20);
+	assert.equal(partStyle(arm, 2, 0).transform, undefined);
+	assert.deepEqual([partStyle(arm, 2, 1).left, partStyle(arm, 2, 1).transformOrigin, partStyle(arm, 2, 1).transform], [98, '178px 48px', 'rotate(20deg)']);
+});
+
+test('parts are drawn inside the box a flip mirrors, and a pose without parts draws none', () => {
+	const puppet = readFileSync(new URL('../src/components/PosePuppet.tsx', import.meta.url), 'utf8');
+	const [flipped, parts, mouth] = ['scaleX(', 'pl.pose.parts?.map', 'patch(talk.files[mouth]'].map((s) => puppet.indexOf(s));
+	assert.ok(flipped > 0 && flipped < parts && parts < mouth);
 });
