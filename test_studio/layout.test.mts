@@ -424,4 +424,8 @@ test('a catcher takes the holding pose only when the thrown prop lands', () => {
 	const reaching = {...rig, poses: {...rig.poses, holding: {holds: 'ball', catch: 'reach'}, reach: {}}};
 	const shown = (f: number) => poseShown(said, 'a', f, reaching as unknown as PoseRig, true).pose;
 	assert.deepEqual([shown(110), shown(100 + TOSS)], ['reach', 'holding']);
+	// a catcher who is also the speaker waits for the prop too
+	const talking = [{...said[0], speaker: 'a', pose: 'holding'}];
+	const at2 = (f: number) => poseShown(talking, 'a', f, reaching as unknown as PoseRig, true).pose;
+	assert.deepEqual([at2(110), at2(100 + TOSS)], ['reach', 'holding']);
 });

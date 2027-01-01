@@ -217,16 +217,17 @@ type NodLine = PoseLine & {readonly on?: readonly string[]; readonly listen?: st
 
 /** The pose drawn for a character at frame f: held from its latest line, or its default between lines when idle_default. */
 export const poseShown = (lines: readonly PoseLine[], who: string, f: number, rig: PoseRig, idleDefault?: boolean) => {
-	if (lines.some((l) => l.speaker === who && f >= l.from && f < l.to)) return poseAt(lines, who, f, rig.default_pose);
+	const speaking = lines.some((l) => l.speaker === who && f >= l.from && f < l.to);
 	// before the first line, its listener pose already shows
 	const line = [...lines].reverse().find((l) => l.from <= f) ?? lines[0];
 	const rest = line?.rest?.[who];
-	// a catcher takes the holding pose only when the thrown prop arrives
-	const holds = rest ? rig.poses[rest]?.holds : undefined;
+	const shown = speaking ? poseAt(lines, who, f, rig.default_pose)
+		: rest ? {pose: rest, since: -1}
+		: idleDefault ? {pose: rig.default_pose, since: -1} : poseAt(lines, who, f, rig.default_pose);
+	// a catcher, speaking or not, takes the holding pose only when the thrown prop arrives
+	const holds = rig.poses[shown.pose]?.holds;
 	const coming = !!holds && f < line.from + TOSS && !!line.props?.some((p) => p.from && p.objects?.includes(holds as string));
-	const reach = coming ? rig.poses[rest as string].catch : rest;
-	if (reach) return {pose: reach, since: -1};
-	return idleDefault ? {pose: rig.default_pose, since: -1} : poseAt(lines, who, f, rig.default_pose);
+	return coming ? {pose: rig.poses[shown.pose].catch ?? rig.default_pose, since: -1} : shown;
 };
 
 /** The objects held at frame f by the characters in `on`, from the poses really on screen. */
