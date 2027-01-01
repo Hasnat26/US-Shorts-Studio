@@ -1,0 +1,39 @@
+Read CLAUDE.md first. Work in D:\US-Shorts-Studio. Reply to me in simple English. Do only what is listed here. Do not merge, do not open a PR. Stop and wait for my answer at each STOP.
+
+Goal: plan item 4.4, one small cutout-arm test. Today every new Pip gesture needs a newly painted full pose. Test whether one arm can be its own layer that turns at the shoulder, without a visible seam in the watercolour. One arm, one pose, one render. If the seam shows, we drop the idea. No change to sound, voice, mouths, light, layout or any existing pose.
+
+PART A - cut the arm and write the art prompt (code only, no ChatGPT yet)
+1. git fetch, then git checkout -b feat/arm-cutout-test origin/main (main is ebfc50a).
+2. Use characters\pip\cut\standing.png. The arm is Pip's right arm (on the viewer's left, the same arm that waves in waving.png).
+   Make a mask of that arm: from the paw up to the shoulder, under the overall strap. The strap and its button stay on the body. At the top, include a rounded shoulder cap about 20 px above the turning point, so the arm overlaps the body at the joint. Choose the turning point (pivot) inside that cap, where a real shoulder would turn.
+   Save the arm with its exact pixels from standing.png as characters\pip\cut\arm-right.png (cropped, transparent around it). Write down its top-left position in standing.png and the pivot in arm pixels.
+3. Make out\arm\part-a.png: standing.png with the mask outline in red and the pivot as a dot, plus the arm alone, plus standing.png with the arm rotated outward (paw moving up and away from the body) by 10 and 20 degrees over the untouched body, so I can see what the body must show behind it. Tell me the file path.
+4. Show me this image prompt for ChatGPT (to be sent with standing.png attached, in a new chat):
+   "Same character, same style. This is Pip standing.
+   Redraw this exact picture with his right arm (on the viewer's left) lifted away and not shown at all. Paint what the arm was hiding: the cream sweater shoulder and the side of his body, and the edge of the blue overalls, the way they would look with the arm raised out of the way.
+   Keep everything else exactly as it is: Pip's size and position on the page, outline, face, eyes, ears, fur, colours, line weight, watercolour texture, light direction, and the plain light cream paper background.
+   Full body, both feet at the bottom, nothing else in the picture, no arm, no shadow, no text."
+   STOP.
+
+PART B - the hidden shoulder art (only after my yes to Part A)
+5. In my Chrome, open ChatGPT, start a new chat, attach characters\pip\cut\standing.png and send the prompt exactly as I approved it. Download the result as characters\pip\poses\pip-armless-right-v1.png (never replace an existing file).
+6. ChatGPT redraws the whole picture, so use only the hidden area from it. Line the result up with standing.png (same height, then shift and scale to match the face and the overall buttons). Take only the pixels inside the arm mask grown by 12 px, and blend the edge over 8 px. Everything outside that area stays the exact pixels of standing.png. Save it as characters\pip\cut\standing-noarm.png, same width and height as standing.png.
+7. Make out\arm\part-b.png: standing.png, standing-noarm.png, and standing-noarm with arm-right.png on top at 0, 10 and 20 degrees, plus a 3x zoom of the shoulder at each angle. At 0 degrees, compare body + arm with standing.png: report the mean and the largest pixel difference inside the figure. Tell me the path. STOP. If I ask for a change, redo only that, with the same prompt plus one sentence for the change.
+
+PART C - rig, code and one render (only after my yes to Part B)
+8. Add an optional "parts" list to a pose in rig.json, for example:
+   "parts": [{"file": "arm-right.png", "at": [x, y], "pivot": [px, py], "swing": [0, 20], "when": "speaking"}]
+   at = top-left of the part in pose pixels, pivot = turning point in part pixels, swing = smallest and largest angle in degrees, outward positive as you measured it in step 3.
+   Add a new pose "standing-arm" in characters\pip\cut\rig.json: file standing-noarm.png, the part above, and face, rot, offsets, body and "faces" copied exactly from "standing" (manual: true). Copy rig.json to rig.before.json outside the repo first. No other number may change; compare and show me.
+   rig_errors must check parts: the file exists, the pivot lies inside the part, swing stays between -45 and 45.
+9. In the renderer, draw each part over its pose body with the same scale and placement as the body, turned around its pivot. While the character speaks on a line with this pose, the angle moves smoothly from 0 to the top of swing and back, one slow cycle every 2 seconds, starting and ending at 0. In pauses and on other characters' lines it stays at 0. When the character is flipped to face a speaker, the part flips with it. Mouth and eye patches stay on top. Poses without parts render exactly as today.
+10. The web page and the planner prompt must offer "standing-arm" by name. Add tests (python and a .test.mts run by npm run test:layout) for: parts validation; angle is 0 when not speaking; angle stays inside swing; a flipped pose mirrors the part; a pose without parts changes nothing. Add a short "Cutout parts (test)" paragraph to docs/POSE-RIG.md. Run npm run typecheck, npm run test:layout and python -m unittest discover -s test_studio (voice venv if the normal Python lacks a module). Show the last lines.
+11. Commit and push feat/arm-cutout-test (calibration.png stays out if the pre-commit guard blocks it).
+12. Test episode: choose the approved episode in src\private\episodes\ where Pip speaks the most lines in the default standing pose. Copy it to [its name]-arm and change only those Pip lines to pose "standing-arm". Do not change any spoken word, caption or other pose. Show me the changed lines, run validate and shots, then ask me once whether you may run approve on the copy; run it only on my yes.
+13. Render with the settings file the episode was made with, same voice setup as before:
+    - at main ebfc50a the original episode, copy the MP4 to out\arm\arm-before.mp4
+    - at feat/arm-cutout-test the -arm copy, copy the MP4 to out\arm\arm-after.mp4
+    render refuses to overwrite: move an old MP4 aside first and put it back afterwards, never delete it.
+14. Make phone copies under 8 MB each with ffmpeg (H.264, same length, audio kept): out\arm\arm-before-phone.mp4 and out\arm\arm-after-phone.mp4. With scripts\check_frames.py take the same frames from both at the moments the arm is at 0, 10 and 20 degrees on two changed lines, and make one sheet.png with a 3x shoulder zoom of each after frame. Write out\arm\arm.md: the commits, both MP4 lengths and sizes, the changed lines, the step 7 difference numbers, and RENDER-CHECK.md rows P5 and P6 for both. Say what you see at the shoulder, but do not decide pass or fail: I decide on my phone.
+15. Copy out\arm (with part-a.png and part-b.png) to my Google Drive folder 03_Projects\US-Shorts-Studio backups\arm-2027-01-01.
+16. Reply: the commit hash, test results, where the phone copies and the sheet are, and anything you saw. Fix nothing else.
