@@ -62,7 +62,7 @@ Do these in order, without stopping to ask between steps:
    folder this session is working in: `youtube-week-YYYY-MM-DD.md` (Monday's date).
 2. **Script the anchor.** Run the `yt-script` skill with the anchor idea (with the Skill tool, or
    `youtube-agent:yt-script` if this pack was installed as a plugin). If the skill can't be
-   called, open `~/.claude/skills/yt-script/SKILL.md` and follow it.
+   called, open `.claude/skills/yt-script/SKILL.md` and follow it.
 3. **Package it.** Run the `yt-package` skill on that script: title, thumbnail words, thumbnail
    plan.
 4. **Draft the comment replies.** Run the `yt-comment` skill on their latest video. With Claude in
