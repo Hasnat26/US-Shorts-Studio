@@ -16,7 +16,7 @@ python3 "${CLAUDE_SKILL_DIR}/retention.py" retention.csv --duration 10:32 --tran
 python3 "${CLAUDE_SKILL_DIR}/retention.py" export.zip --duration 632      # the zip Studio downloads works too
 ```
 
-If `${CLAUDE_SKILL_DIR}` isn't filled in, the folder is `~/.claude/skills/yt-retention/`. Python 3,
+If `${CLAUDE_SKILL_DIR}` isn't filled in, the folder is `.claude/skills/yt-retention/`. Python 3,
 nothing else. `--duration` is the video's length (10:32 or 632). Always pass it: it turns
 positions into timestamps. The transcript can be any format `/yt-edit` reads.
 

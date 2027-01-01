@@ -17,7 +17,7 @@ python3 "${CLAUDE_SKILL_DIR}/hookscore.py" --hook "first hook" --hook "second ho
 python3 "${CLAUDE_SKILL_DIR}/hookscore.py" hooks.txt          # or one hook per line in a file
 ```
 
-If `${CLAUDE_SKILL_DIR}` isn't filled in, the folder is `~/.claude/skills/yt-script/`. It needs
+If `${CLAUDE_SKILL_DIR}` isn't filled in, the folder is `.claude/skills/yt-script/`. It needs
 Python 3 and nothing else (see "If Python is missing" at the bottom).
 
 It scores five things from 0 to 100 (SPECIFICITY, ADDRESS, STAKES, CURIOSITY, BREVITY) and gives a

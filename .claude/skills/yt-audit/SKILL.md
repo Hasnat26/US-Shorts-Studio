@@ -21,7 +21,7 @@ fix.
 
 1. **The channel's own outliers.** Run the outlier finder on the channel itself, with no minimum:
    `python3 "${CLAUDE_SKILL_DIR}/../yt-viral/swipe.py" @their-handle --min 0 --top 15` (or
-   `~/.claude/skills/yt-viral/swipe.py`). The videos at the top beat their usual views. Those are
+   `.claude/skills/yt-viral/swipe.py`). The videos at the top beat their usual views. Those are
    what the audience is asking for. The bottom ones are what to stop making.
 2. **The last ten titles, as a set.** Read them as a list, the way the channel page shows them. Do
    they promise different things? Check them with `../yt-package/title.py` (one per line in a file).

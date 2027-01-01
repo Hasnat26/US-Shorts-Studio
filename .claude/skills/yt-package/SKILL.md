@@ -16,7 +16,7 @@ python3 "${CLAUDE_SKILL_DIR}/title.py" --title "Your First App in 10 Minutes, Ze
 python3 "${CLAUDE_SKILL_DIR}/title.py" titles.txt --thumb "NO CODING?"      # one title per line, ranked
 ```
 
-If `${CLAUDE_SKILL_DIR}` isn't filled in, the folder is `~/.claude/skills/yt-package/`. Python 3,
+If `${CLAUDE_SKILL_DIR}` isn't filled in, the folder is `.claude/skills/yt-package/`. Python 3,
 nothing else. `--thumb` applies to every title in the run, so test a different thumbnail in its own
 run.
 
