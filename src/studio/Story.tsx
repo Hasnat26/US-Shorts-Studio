@@ -75,7 +75,8 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
     const y = c.bottom + dy;
     const air = hopAt(frame - since);
     const place = posePlace(c.rig, pose, c.cx, y, c.width, air);
-    const flip = flippedAt(timeline.lines, frame, id, cast, c.rig.poses[pose]?.faces);
+    // before the first line everyone is already turned as on it, so nobody mirror-flips as the video starts
+    const flip = flippedAt(timeline.lines, Math.max(frame, timeline.lines[0]?.from ?? 0), id, cast, c.rig.poses[pose]?.faces);
     const shade = shadowOf(c.rig, place, shadowLine(c.rig, c.bottom, ground), flip ? mirrorX(c.rig, place) : undefined);
     if (shade) shadows.push(<Shadow key={id} at={shade} />);
     return <PosePuppet key={id} rig={c.rig} pose={pose} frame={shown}
