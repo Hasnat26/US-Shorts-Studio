@@ -13,7 +13,7 @@ import {bob} from '../lib/motion';
 import {blinkSeeded} from '../lib/blink';
 import {episode, type Timeline} from '../lib/episode';
 import {Shadow} from '../components/Shadow';
-import {flapFrame, groundOf, hopAt, idleMotion, moveAt, nodAt, poseShown, posePlace, shadowLine, shadowOf, flippedAt, mirrorX, heldAt, type MouthShape, type PoseRig} from '../lib/poseRig';
+import {flapFrame, groundOf, hopAt, idleMotion, moveAt, nodAt, poseShown, posePlace, shadowLine, shadowOf, flippedAt, mirrorX, heldAt, swingAt, type MouthShape, type PoseRig} from '../lib/poseRig';
 
 type CastEntry = {
   rig: Rig | PoseRig; cx: number; bottom: number; width: number;
@@ -81,6 +81,7 @@ export const Story: React.FC<StoryProps> = ({timeline, background, cast, camera 
     if (shade) shadows.push(<Shadow key={id} at={shade} />);
     return <PosePuppet key={id} rig={c.rig} pose={pose} frame={shown}
       cx={c.cx} bottom={y} width={c.width} air={air}
+      swing={line ? swingAt(frame - line.from, line.to - line.from, timeline.fps || 30) : 0}
       flip={flip} nod={nodAt(timeline.lines, frame, id, cast, timeline.fps || 30)}
       mouth={mouth} blink={blinkSeeded(frame, i + 1, timeline.fps || 30) > 0.5}
       // the settle of a move takes the place of the old pop at a pose change

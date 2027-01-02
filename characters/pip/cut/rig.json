@@ -200,6 +200,44 @@
       ],
       "manual": true,
       "holds": "red ball"
+    },
+    "standing-arm": {
+      "file": "standing-noarm.png",
+      "w": 503,
+      "h": 725,
+      "body": [
+        13,
+        713
+      ],
+      "face": [
+        254.0,
+        213.5,
+        1.177
+      ],
+      "rot": -0.0,
+      "eyes_offset": [
+        0.0,
+        2.5
+      ],
+      "manual": true,
+      "parts": [
+        {
+          "file": "arm-right.png",
+          "at": [
+            49,
+            323
+          ],
+          "pivot": [
+            89,
+            24
+          ],
+          "swing": [
+            0,
+            20
+          ],
+          "when": "speaking"
+        }
+      ]
     }
   },
   "mouths": {
